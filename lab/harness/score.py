@@ -1156,17 +1156,166 @@ def check_expect_text(pack: Path, specs: list[str], *, absent: bool) -> list[dic
     return findings
 
 
+def _vanilla_dir_for_target(target_hint: str | None) -> Path | None:
+    """Newest knowledge/vanilla tree at or before target_hint (directory name)."""
+    if not target_hint:
+        return None
+    root = Path(__file__).resolve().parent.parent / "knowledge" / "vanilla"
+    if not root.is_dir():
+        return None
+    direct = root / target_hint
+    if direct.is_dir():
+        return direct
+
+    def version_key(name: str) -> tuple[int, ...] | None:
+        parts = name.split(".")
+        nums = []
+        for part in parts:
+            if not part.isdigit():
+                return None
+            nums.append(int(part))
+        return tuple(nums)
+
+    target_key = version_key(target_hint)
+    if target_key is None:
+        return None
+    best: tuple[tuple[int, ...], Path] | None = None
+    for child in root.iterdir():
+        if not child.is_dir():
+            continue
+        key = version_key(child.name)
+        if key is None or key > target_key:
+            continue
+        if best is None or key > best[0]:
+            best = (key, child)
+    return best[1] if best else None
+
+
+def _item_model_ids(node: object, out: list[str]) -> None:
+    if not isinstance(node, dict):
+        return
+    if _id_equals(node.get("type"), "minecraft:model"):
+        model = node.get("model")
+        if isinstance(model, str):
+            out.append(model)
+    for key in ("fallback", "on_true", "on_false"):
+        if key in node:
+            _item_model_ids(node[key], out)
+    for case in node.get("cases") or []:
+        if isinstance(case, dict):
+            _item_model_ids(case.get("model"), out)
+    for entry in node.get("entries") or []:
+        if isinstance(entry, dict):
+            _item_model_ids(entry.get("model"), out)
+
+
+def check_dangling_deleted_item_models(pack: Path, target_hint: str | None) -> list[dict]:
+    """1.21.4+ items/*.json must not cite models/item/<block>.json shims vanilla deleted.
+
+    Evidence is the target vanilla tree: items/<id>.json exists and models/item/<id>.json does not.
+    Pack-supplied models and item models the target jar still ships are left alone.
+    """
+    findings: list[dict] = []
+    if not _target_at_least(target_hint, 1, 21, 4):
+        return findings
+    vanilla = _vanilla_dir_for_target(target_hint)
+    if vanilla is None:
+        return findings
+    items_dir = pack / "assets" / "minecraft" / "items"
+    if not items_dir.is_dir():
+        return findings
+    dangling: list[str] = []
+    for path in sorted(items_dir.glob("*.json")):
+        data = load_json(path)
+        if not isinstance(data, dict):
+            continue
+        ids: list[str] = []
+        _item_model_ids(data.get("model"), ids)
+        for model_id in ids:
+            namespaced = model_id if ":" in model_id else f"minecraft:{model_id}"
+            if not namespaced.startswith("minecraft:item/"):
+                continue
+            stem = namespaced[len("minecraft:item/") :]
+            if not stem or "/" in stem:
+                continue
+            if (pack / "assets" / "minecraft" / "models" / "item" / f"{stem}.json").is_file():
+                continue
+            if (vanilla / "assets" / "minecraft" / "models" / "item" / f"{stem}.json").is_file():
+                continue
+            if (vanilla / "assets" / "minecraft" / "items" / f"{stem}.json").is_file():
+                dangling.append(f"{path.name} → {namespaced}")
+    if dangling:
+        findings.append(
+            {
+                "level": "error",
+                "id": "dangling_deleted_item_model",
+                "msg": (
+                    "items/*.json still references a models/item/<id>.json shim removed in 1.21.4+ "
+                    "(use the model id from vanilla items/<id>.json)"
+                ),
+                "examples": dangling[:20],
+                "count": len(dangling),
+            }
+        )
+    return findings
+
+
+def check_generated_host_missing_layer0(pack: Path, target_hint: str | None) -> list[dict]:
+    """item/generated with no textures cannot resolve #particle → #layer0."""
+    findings: list[dict] = []
+    if not _target_at_least(target_hint, 1, 21, 4):
+        return findings
+    models_item = pack / "assets" / "minecraft" / "models" / "item"
+    items_dir = pack / "assets" / "minecraft" / "items"
+    if not models_item.is_dir() or not items_dir.is_dir():
+        return findings
+    bad: list[str] = []
+    for model_path in sorted(models_item.glob("*.json")):
+        if not (items_dir / model_path.name).is_file():
+            continue
+        data = load_json(model_path)
+        if not isinstance(data, dict):
+            continue
+        parent = data.get("parent")
+        if parent not in ("item/generated", "minecraft:item/generated"):
+            continue
+        textures = data.get("textures")
+        if isinstance(textures, dict) and textures:
+            continue
+        elements = data.get("elements")
+        if isinstance(elements, list) and elements:
+            continue
+        bad.append(model_path.name)
+    if bad:
+        findings.append(
+            {
+                "level": "error",
+                "id": "generated_host_missing_layer0",
+                "msg": "models/item host is item/generated with no textures (unresolved #layer0)",
+                "hosts": bad[:20],
+            }
+        )
+    return findings
+
+
 def check_model_uvs_in_range(pack: Path, target_hint: str | None) -> list[dict]:
     """For 26.1+: face UVs must stay in [0, 16] or NativeImage translucency bake throws OOB."""
     findings: list[dict] = []
     if not _target_at_least(target_hint, 26, 1, 0):
         return findings
-    models = pack / "assets" / "minecraft" / "models"
-    if not models.is_dir():
+    assets = pack / "assets"
+    if not assets.is_dir():
         return findings
     bad: list[str] = []
     files_ok = 0
-    for path in models.rglob("*.json"):
+    model_files = []
+    for ns in assets.iterdir():
+        if not ns.is_dir():
+            continue
+        models = ns / "models"
+        if models.is_dir():
+            model_files.extend(models.rglob("*.json"))
+    for path in model_files:
         data = load_json(path)
         if not isinstance(data, dict) or "_error" in data:
             continue
@@ -2550,6 +2699,8 @@ def main() -> int:
     findings.extend(check_overrides_vs_items(pack, args.to))
     findings.extend(check_items_defs_schema(pack, args.to))
     findings.extend(check_items_host_models_valid(pack, args.to))
+    findings.extend(check_dangling_deleted_item_models(pack, args.to))
+    findings.extend(check_generated_host_missing_layer0(pack, args.to))
     findings.extend(check_model_uvs_in_range(pack, args.to))
     findings.extend(check_scute_rename(pack, args.to))
     findings.extend(check_saddle_equipment_migrate(pack, args.to))

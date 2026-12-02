@@ -38,7 +38,15 @@
       "versions": ["1.21.4"],
       "rules": [
         "item model overrides ignored; use assets/<ns>/items/*.json",
-        "custom_model_data must be expressed in new item definitions"
+        "custom_model_data must be expressed in new item definitions",
+        "block-item model shims models/item/<block>.json removed; items/<block>.json points at the block model (bee_nest/beehive use the empty-block fallback). CMD entries that cited item/<block> must follow that id",
+        "damage/CMD override targets that are not in the pack and are not vanilla items keep their threshold but use the host model (missing files are not invented)"
+      ],
+      "evidence": [
+        "knowledge/vanilla/1.21.3/assets/minecraft/models/item/tnt.json parents minecraft:block/tnt; file absent from 1.21.4+",
+        "knowledge/vanilla/1.21.4/assets/minecraft/items/red_concrete.json model is minecraft:block/red_concrete",
+        "knowledge/vanilla/26.3/assets/minecraft/items/bee_nest.json fallback is minecraft:block/bee_nest_empty",
+        "knowledge/renames/1.21.3-1.21.4.json removed_sample includes models/item/beacon.json, bee_nest.json, beehive.json"
       ]
     },
     "55": {
@@ -95,6 +103,7 @@
       "rules": [
         "items atlas split (snapshot format 73.0 / 25w45a): item/ (+ trim item overlays) move from atlases/blocks.json to atlases/items.json (no mipmaps)",
         "all textures used in an item model must come from the same atlas (items or blocks); block models must use the blocks atlas",
+        "an unresolved face texture variable (Blockbench #empty) is removed so the item model is not baked against the blocks-atlas missing sprite",
         "celestial textures under environment/celestial/ (CelestialSlicerUpdater1_21_11)",
         "LineWidth leaves DynamicTransforms and becomes a vertex input (in float LineWidth); 1.21.10 still has it in the block"
       ],

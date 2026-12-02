@@ -1,0 +1,29 @@
+{
+  "from": "1.20.2",
+  "to": "26.3",
+  "concern": "CMD overrides that cite deleted models/item/<block>.json shims must follow vanilla items/<id>.json",
+  "expect_paths": [
+    "assets/minecraft/items/iron_helmet.json",
+    "assets/minecraft/items/red_stained_glass.json",
+    "assets/minecraft/models/item/red_stained_glass.json",
+    "assets/minecraft/models/item/custom_helmet_icon.json",
+    "assets/minecraft/models/model.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/items/iron_helmet.json|minecraft:block/tnt",
+    "assets/minecraft/items/iron_helmet.json|minecraft:block/bee_nest_empty",
+    "assets/minecraft/items/iron_helmet.json|minecraft:block/red_concrete",
+    "assets/minecraft/items/iron_helmet.json|minecraft:item/honeycomb",
+    "assets/minecraft/items/iron_helmet.json|minecraft:item/custom_helmet_icon",
+    "assets/minecraft/models/item/red_stained_glass.json|minecraft:block/red_stained_glass",
+    "assets/minecraft/models/model.json|item/tower_display",
+    "assets/minecraft/models/model.json|\"particle\": \"#1\""
+  ],
+  "expect_absent": [
+    "assets/minecraft/items/iron_helmet.json|minecraft:item/tnt",
+    "assets/minecraft/items/iron_helmet.json|minecraft:item/bee_nest",
+    "assets/minecraft/items/iron_helmet.json|minecraft:item/red_concrete",
+    "assets/minecraft/models/item/red_stained_glass.json|item/generated"
+  ],
+  "notes": "1.21.4 removed block-item model shims. bee_nest inventory icon is block/bee_nest_empty. Pack-supplied and still-shipped item models stay. Empty generated hosts parent the vanilla block model."
+}

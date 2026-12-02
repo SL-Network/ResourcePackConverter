@@ -1,6 +1,6 @@
 package com.agentdid127.resourcepack.forwards.impl.other;
 
-import com.agentdid127.resourcepack.forwards.ForwardsPackConverter;
+import com.agentdid127.resourcepack.forwards.impl.v26_2.other.BedsSignsConverter26_2;
 import com.agentdid127.resourcepack.library.Converter;
 import com.agentdid127.resourcepack.library.PackConverter;
 import com.agentdid127.resourcepack.library.pack.Pack;
@@ -18,9 +18,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public class ModelConverter extends Converter {
@@ -29,6 +31,15 @@ public class ModelConverter extends Converter {
     protected String light = "none";
 
     private Pack pack;
+    private boolean vanillaDirLookedUp;
+    private Path targetVanillaDir;
+    private boolean embeddedLoaded;
+    private JsonObject embeddedDeletedItemModels;
+    private boolean vanillaStemsLoaded;
+    /** Item ids the target version still ships, or null when that list is unavailable. */
+    private Set<String> vanillaItemStems;
+    /** Embedded table knows this stem still has models/item/<stem>.json. */
+    private static final String EMBEDDED_KEEP = "\0keep";
 
     public ModelConverter(PackConverter packConverter, String light, int from, int to) {
         super(packConverter);
@@ -57,6 +68,62 @@ public class ModelConverter extends Converter {
             Logger.addTab();
             findFiles(models);
             Logger.subTab();
+        }
+        clampNonMinecraftModelUvs(pack);
+    }
+
+    /**
+     * 26.1+ rejects face UVs outside 0–16 on every namespace, not only
+     * {@code assets/minecraft/models} (Animated Java models live elsewhere).
+     */
+    private void clampNonMinecraftModelUvs(Pack pack) throws IOException {
+        if (to < Util.getVersionProtocol(packConverter.getGson(), "26.1")) {
+            return;
+        }
+        Path assets = pack.getWorkingPath().resolve("assets");
+        if (!Files.isDirectory(assets)) {
+            return;
+        }
+        File[] namespaces = assets.toFile().listFiles();
+        if (namespaces == null) {
+            return;
+        }
+        for (File ns : namespaces) {
+            if (!ns.isDirectory() || "minecraft".equals(ns.getName())) {
+                continue;
+            }
+            Path models = ns.toPath().resolve("models");
+            if (!Files.isDirectory(models)) {
+                continue;
+            }
+            clampModelTree(models);
+        }
+    }
+
+    private void clampModelTree(Path root) throws IOException {
+        File[] children = root.toFile().listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (child.isDirectory()) {
+                clampModelTree(child.toPath());
+                continue;
+            }
+            if (!child.getName().endsWith(".json")) {
+                continue;
+            }
+            Path model = child.toPath();
+            JsonElement parsed = JsonUtil.readJson(packConverter.getGson(), model);
+            if (parsed == null || !parsed.isJsonObject()) {
+                continue;
+            }
+            JsonObject json = parsed.getAsJsonObject();
+            if (clampElementFaceUvs(json)
+                    && !JsonUtil.readJson(packConverter.getGson(), model).equals(json)) {
+                Logger.debug("Clamped out-of-range face UVs in " + model.getFileName());
+                JsonUtil.writeJson(packConverter.getGson(), model, json);
+            }
         }
     }
 
@@ -253,8 +320,18 @@ public class ModelConverter extends Converter {
                     }
                 }
 
+                resolveBarePackTextures(textureObject, model);
+
                 jsonObject.remove("textures");
                 jsonObject.add("textures", textureObject);
+            }
+
+            // 1.21.11 item models must use one atlas. An unresolved face variable
+            // (Blockbench "#empty") is filled from the blocks missing sprite and
+            // rejects the whole bake once other faces live on the items atlas.
+            if (to >= Util.getVersionProtocol(packConverter.getGson(), "1.21.11")
+                    && dropUnresolvedTextureFaces(jsonObject)) {
+                Logger.debug("Dropped unresolved texture faces in " + model.getFileName());
             }
 
             // Fix Display Model For Packs (<= 1.8.9)
@@ -396,6 +473,7 @@ public class ModelConverter extends Converter {
                         hostStem = hostStem.substring(0, hostStem.length() - ".json".length());
                     }
                     ensureValidHostModel(jsonObject, hostStem);
+                    repairGeneratedHostMissingLayer0(jsonObject, hostStem);
                 }
             }
 
@@ -504,6 +582,187 @@ public class ModelConverter extends Converter {
     }
 
     /**
+     * {@code item/generated} with no texture map cannot bake ({@code #particle → #layer0}).
+     *
+     * <p>Tower Defense {@code red_stained_glass} is only a parent plus CMD overrides. After
+     * overrides move to {@code items/}, the host is still that empty generated model and
+     * replaces vanilla's block-item. When the target jar no longer ships
+     * {@code models/item/&lt;host&gt;.json} and its item definition points at a block model,
+     * use that block model as the parent. When the vanilla item model still exists
+     * but every pack texture path is missing, copy that model's texture map
+     * (acacia sapling's layer0 is {@code minecraft:block/acacia_sapling}).
+     */
+    private void repairGeneratedHostMissingLayer0(JsonObject jsonObject, String hostStem) throws IOException {
+        if (jsonObject == null || hostStem == null || hostStem.isEmpty()) {
+            return;
+        }
+        if (!isGeneratedParent(jsonObject) || hasElements(jsonObject)) {
+            return;
+        }
+        if (!hasNoTextureMap(jsonObject) && !literalTexturesAllMissing(jsonObject)) {
+            return;
+        }
+        String replacement = vanillaReplacementForDeletedItemModel("minecraft:item/" + hostStem);
+        if (replacement != null && replacement.startsWith("minecraft:block/")) {
+            jsonObject.addProperty("parent", replacement);
+            if (jsonObject.has("textures")) {
+                jsonObject.remove("textures");
+            }
+            retargetItemFallback(hostStem, replacement);
+            Logger.debug("Repaired generated host without layer0: " + hostStem + " → " + replacement);
+            return;
+        }
+        JsonObject vanillaTextures = vanillaGeneratedTextures(hostStem);
+        if (vanillaTextures == null) {
+            return;
+        }
+        jsonObject.add("textures", vanillaTextures);
+        Logger.debug("Restored vanilla textures for generated host " + hostStem);
+    }
+
+    /**
+     * Texture map from the target version's {@code models/item/&lt;stem&gt;.json}
+     * when that file is still a generated item. Null if the tree or model is absent.
+     */
+    private JsonObject vanillaGeneratedTextures(String hostStem) {
+        Path vanilla = targetVanillaDir();
+        if (vanilla == null || hostStem == null || hostStem.isEmpty()) {
+            return null;
+        }
+        Path modelFile = vanilla.resolve("assets/minecraft/models/item/" + hostStem + ".json");
+        if (!Files.isRegularFile(modelFile)) {
+            return null;
+        }
+        try {
+            JsonObject root = JsonUtil.readJson(packConverter.getGson(), modelFile);
+            if (root == null || !isGeneratedParent(root) || !root.has("textures")
+                    || !root.get("textures").isJsonObject()) {
+                return null;
+            }
+            JsonObject textures = root.getAsJsonObject("textures");
+            if (textures.entrySet().isEmpty()) {
+                return null;
+            }
+            return textures.deepCopy();
+        } catch (IOException e) {
+            Logger.debug("Could not read vanilla item model for " + hostStem + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * True when every literal texture path is absent from the pack.
+     * {@code #} references are ignored. A mix of present and missing files is kept.
+     */
+    private boolean literalTexturesAllMissing(JsonObject jsonObject) {
+        if (!jsonObject.has("textures") || !jsonObject.get("textures").isJsonObject()) {
+            return false;
+        }
+        boolean sawPath = false;
+        for (Map.Entry<String, JsonElement> entry : jsonObject.getAsJsonObject("textures").entrySet()) {
+            if (!entry.getValue().isJsonPrimitive()) {
+                continue;
+            }
+            String raw = entry.getValue().getAsString().trim();
+            if (raw.isEmpty() || raw.startsWith("#")) {
+                continue;
+            }
+            sawPath = true;
+            if (packHasTexture(raw)) {
+                return false;
+            }
+        }
+        return sawPath;
+    }
+
+    private boolean packHasTexture(String raw) {
+        String namespace = "minecraft";
+        String path = raw.replace("\\", "/");
+        int colon = path.indexOf(':');
+        if (colon >= 0) {
+            namespace = path.substring(0, colon);
+            path = path.substring(colon + 1);
+        }
+        if (path.isEmpty() || path.contains("..") || pack == null) {
+            return false;
+        }
+        Path png = pack.getWorkingPath()
+                .resolve("assets")
+                .resolve(namespace)
+                .resolve("textures")
+                .resolve(path.replace("/", File.separator) + ".png");
+        return Files.isRegularFile(png);
+    }
+
+    /**
+     * Point the item definition's plain-model fallback at the vanilla block model
+     * so the client does not bake the host that cited a missing layer0.
+     */
+    private void retargetItemFallback(String hostStem, String replacement) throws IOException {
+        if (pack == null) {
+            return;
+        }
+        Path itemsPath = pack.getWorkingPath().resolve(
+                ("assets/minecraft/items/" + hostStem + ".json").replace("/", File.separator));
+        if (!Files.isRegularFile(itemsPath)) {
+            return;
+        }
+        JsonObject root = JsonUtil.readJson(packConverter.getGson(), itemsPath);
+        if (root == null || !root.has("model") || !root.get("model").isJsonObject()) {
+            return;
+        }
+        String hostId = "minecraft:item/" + hostStem;
+        if (retargetModelNode(root.getAsJsonObject("model"), hostId, "item/" + hostStem, replacement)) {
+            JsonUtil.writeJson(packConverter.getGson(), itemsPath, root);
+        }
+    }
+
+    private static boolean retargetModelNode(JsonObject node, String hostId, String shortId, String replacement) {
+        if (node == null) {
+            return false;
+        }
+        boolean changed = false;
+        if (node.has("model") && node.get("model").isJsonPrimitive()) {
+            String model = node.get("model").getAsString();
+            if (hostId.equals(model) || shortId.equals(model)) {
+                node.addProperty("model", replacement);
+                changed = true;
+            }
+        }
+        if (node.has("fallback") && node.get("fallback").isJsonObject()) {
+            changed |= retargetModelNode(node.getAsJsonObject("fallback"), hostId, shortId, replacement);
+        }
+        if (node.has("entries") && node.get("entries").isJsonArray()) {
+            for (JsonElement entry : node.getAsJsonArray("entries")) {
+                if (entry.isJsonObject()) {
+                    changed |= retargetModelNode(entry.getAsJsonObject(), hostId, shortId, replacement);
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static boolean isGeneratedParent(JsonObject jsonObject) {
+        if (!jsonObject.has("parent") || !jsonObject.get("parent").isJsonPrimitive()) {
+            return false;
+        }
+        String parent = jsonObject.get("parent").getAsString();
+        return "item/generated".equals(parent) || "minecraft:item/generated".equals(parent);
+    }
+
+    private static boolean hasNoTextureMap(JsonObject jsonObject) {
+        if (!jsonObject.has("textures") || !jsonObject.get("textures").isJsonObject()) {
+            return true;
+        }
+        return jsonObject.getAsJsonObject("textures").entrySet().isEmpty();
+    }
+
+    private static boolean hasElements(JsonObject jsonObject) {
+        return jsonObject.has("elements") && jsonObject.get("elements").isJsonArray()
+                && jsonObject.getAsJsonArray("elements").size() > 0;
+    }
+
+    /**
      * Creates a Damage-based item definition under assets/minecraft/items for 1.21.4+.
      * Schema matches vanilla item defs (minecraft:range_dispatch + minecraft:damage).
      */
@@ -547,6 +806,7 @@ public class ModelConverter extends Converter {
 
         // Collect + sort by threshold so range_dispatch "last <= value" semantics match CMD order.
         List<JsonObject> sortedEntries = new ArrayList<>();
+        int missingOverrides = 0;
         for (JsonElement override : oldModel.get("overrides").getAsJsonArray()) {
             if (!override.isJsonObject()) {
                 continue;
@@ -575,7 +835,13 @@ public class ModelConverter extends Converter {
 
             JsonObject modelEntry = new JsonObject();
             modelEntry.addProperty("type", "minecraft:model");
-            modelEntry.addProperty("model", normalizeItemModelId(overrideObj.get("model").getAsString()));
+            String requested = overrideObj.get("model").getAsString();
+            String resolved = resolveOverrideModelId(requested);
+            if (isPackMissingOverride(requested, resolved)) {
+                resolved = "minecraft:item/" + hostStem;
+                missingOverrides++;
+            }
+            modelEntry.addProperty("model", resolved);
             entry.add("model", modelEntry);
             sortedEntries.add(entry);
         }
@@ -602,6 +868,172 @@ public class ModelConverter extends Converter {
         out.add("model", model);
 
         JsonUtil.writeJson(packConverter.getGson(), itemsPath.resolve(original.getFileName().toString()), out);
+
+        if (missingOverrides > 0) {
+            JsonObject finding = new JsonObject();
+            finding.addProperty("level", "review");
+            finding.addProperty("id", "missing_override_model");
+            finding.addProperty("count", missingOverrides);
+            finding.addProperty("path", "assets/minecraft/items/" + hostStem + ".json");
+            finding.addProperty(
+                    "msg",
+                    missingOverrides + " damage/CMD override model(s) on " + hostStem
+                            + " are not in the pack; using host model minecraft:item/" + hostStem);
+            List<JsonObject> findings = new ArrayList<>();
+            findings.add(finding);
+            BedsSignsConverter26_2.appendReviewFindings(
+                    pack.getWorkingPath(), packConverter.getGson(), findings);
+            Logger.log("Review: missing_override_model @ " + hostStem + " (" + missingOverrides + ")");
+        }
+    }
+
+    /**
+     * True when an override target is neither a pack file nor a vanilla item model.
+     * A changed id from {@link #resolveOverrideModelId} is a 1.21.4+ shim replacement and is kept.
+     * The threshold stays so later real models are not captured by the previous entry.
+     */
+    private boolean isPackMissingOverride(String requested, String resolved) {
+        String normalized = normalizeItemModelId(requested);
+        if (resolved == null || normalized == null || !resolved.equals(normalized)) {
+            return false;
+        }
+        if (packContainsModel(resolved)) {
+            return false;
+        }
+        return !vanillaShipsItem(resolved);
+    }
+
+    /**
+     * Whether {@code minecraft:item/&lt;stem&gt;} is an item the target version still defines.
+     * Prefers the jar list from {@code harness/embed_deleted_item_models.py} so a server
+     * without {@code knowledge/vanilla} still keeps honeycomb and drops {@code iron_hoe5}.
+     * When that list is missing, falls back to the extracted vanilla tree. If neither is
+     * available, keep the id rather than rewriting every still-shipped vanilla item.
+     */
+    private boolean vanillaShipsItem(String modelId) {
+        if (modelId == null || !modelId.startsWith("minecraft:item/")) {
+            return false;
+        }
+        String stem = modelId.substring("minecraft:item/".length());
+        if (stem.isEmpty() || stem.indexOf('/') >= 0 || !stem.matches("[a-z0-9_]+")) {
+            return false;
+        }
+        Set<String> stems = vanillaItemStems();
+        if (stems != null) {
+            return stems.contains(stem);
+        }
+        Path vanilla = targetVanillaDir();
+        if (vanilla == null) {
+            return true;
+        }
+        return Files.isRegularFile(vanilla.resolve("assets/minecraft/models/item/" + stem + ".json"))
+                || Files.isRegularFile(vanilla.resolve("assets/minecraft/items/" + stem + ".json"));
+    }
+
+    private Set<String> vanillaItemStems() {
+        if (!vanillaStemsLoaded) {
+            vanillaStemsLoaded = true;
+            vanillaItemStems = loadVanillaItemStems();
+        }
+        return vanillaItemStems;
+    }
+
+    private Set<String> loadVanillaItemStems() {
+        JsonObject table = JsonUtil.readJsonResource(packConverter.getGson(), "/forwards/vanilla_item_stems.json");
+        if (table == null || table.entrySet().isEmpty()) {
+            return null;
+        }
+        int minProtocol = Util.getVersionProtocol(packConverter.getGson(), "1.21.4");
+        String best = null;
+        for (Map.Entry<String, JsonElement> entry : table.entrySet()) {
+            int protocol = Util.getVersionProtocol(packConverter.getGson(), entry.getKey());
+            if (protocol < minProtocol || protocol > to || !entry.getValue().isJsonArray()) {
+                continue;
+            }
+            if (best == null || compareVersions(entry.getKey(), best) > 0) {
+                best = entry.getKey();
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        Set<String> stems = new HashSet<>();
+        for (JsonElement element : table.getAsJsonArray(best)) {
+            if (element.isJsonPrimitive()) {
+                stems.add(element.getAsString());
+            }
+        }
+        return stems;
+    }
+
+    /**
+     * Remove faces whose {@code #} texture variable does not resolve, and drop elements
+     * that have no faces left. Literal texture paths are left alone.
+     *
+     * @return true if the model changed
+     */
+    private static boolean dropUnresolvedTextureFaces(JsonObject model) {
+        if (model == null || !model.has("elements") || !model.get("elements").isJsonArray()) {
+            return false;
+        }
+        JsonObject textures = model.has("textures") && model.get("textures").isJsonObject()
+                ? model.getAsJsonObject("textures")
+                : new JsonObject();
+        boolean changed = false;
+        JsonArray kept = new JsonArray();
+        for (JsonElement elementValue : model.getAsJsonArray("elements")) {
+            if (!elementValue.isJsonObject()) {
+                kept.add(elementValue);
+                continue;
+            }
+            JsonObject element = elementValue.getAsJsonObject();
+            if (element.has("faces") && element.get("faces").isJsonObject()) {
+                JsonObject faces = element.getAsJsonObject("faces");
+                List<String> remove = new ArrayList<>();
+                for (Map.Entry<String, JsonElement> faceEntry : faces.entrySet()) {
+                    if (!faceEntry.getValue().isJsonObject()) {
+                        continue;
+                    }
+                    JsonObject face = faceEntry.getValue().getAsJsonObject();
+                    if (!face.has("texture") || !face.get("texture").isJsonPrimitive()) {
+                        continue;
+                    }
+                    String texture = face.get("texture").getAsString();
+                    if (texture.startsWith("#") && !textureVariableResolves(textures, texture)) {
+                        remove.add(faceEntry.getKey());
+                    }
+                }
+                for (String key : remove) {
+                    faces.remove(key);
+                    changed = true;
+                }
+                if (faces.entrySet().isEmpty()) {
+                    changed = true;
+                    continue;
+                }
+            }
+            kept.add(element);
+        }
+        if (changed) {
+            model.add("elements", kept);
+        }
+        return changed;
+    }
+
+    private static boolean textureVariableResolves(JsonObject textures, String reference) {
+        String current = reference;
+        Set<String> seen = new HashSet<>();
+        while (current != null && current.startsWith("#")) {
+            if (!seen.add(current)) {
+                return false;
+            }
+            String key = current.substring(1);
+            if (key.isEmpty() || textures == null || !textures.has(key) || !textures.get(key).isJsonPrimitive()) {
+                return false;
+            }
+            current = textures.get(key).getAsString();
+        }
+        return current != null && !current.isEmpty();
     }
 
     /**
@@ -617,6 +1049,380 @@ public class ModelConverter extends Converter {
             return cleaned;
         }
         return "minecraft:" + cleaned;
+    }
+
+    /**
+     * Keep pack-supplied and still-shipped item models. When 1.21.4+ deleted the
+     * {@code models/item/&lt;id&gt;.json} shim, use the model id from that version's
+     * {@code items/&lt;id&gt;.json} (plain model, or select/range_dispatch fallback).
+     */
+    private String resolveOverrideModelId(String modelId) {
+        String normalized = normalizeItemModelId(modelId);
+        if (normalized == null || packContainsModel(normalized)) {
+            return normalized;
+        }
+        String vanilla = vanillaReplacementForDeletedItemModel(normalized);
+        if (vanilla != null && !vanilla.equals(normalized)) {
+            Logger.debug("CMD model " + normalized + " → " + vanilla
+                    + " (models/item shim removed in 1.21.4+)");
+            return vanilla;
+        }
+        return normalized;
+    }
+
+    private boolean packContainsModel(String modelId) {
+        if (pack == null || modelId == null || modelId.isEmpty()) {
+            return false;
+        }
+        String namespace = "minecraft";
+        String path = modelId;
+        int colon = modelId.indexOf(':');
+        if (colon >= 0) {
+            namespace = modelId.substring(0, colon);
+            path = modelId.substring(colon + 1);
+        }
+        if (namespace.isEmpty() || path.isEmpty() || path.contains("..")) {
+            return false;
+        }
+        Path file = pack.getWorkingPath()
+                .resolve("assets")
+                .resolve(namespace)
+                .resolve("models")
+                .resolve((path + ".json").replace("/", File.separator));
+        return Files.isRegularFile(file);
+    }
+
+    /**
+     * Replacement from the jar resource baked by harness/embed_deleted_item_models.py.
+     *
+     * @return model id, {@link #EMBEDDED_KEEP} when the chosen version still ships the
+     * item model, or null when no embedded version applies (fall back to knowledge/vanilla)
+     */
+    private String embeddedReplacement(String stem) {
+        JsonObject table = embeddedTable();
+        if (table == null || table.entrySet().isEmpty()) {
+            return null;
+        }
+        int minProtocol = Util.getVersionProtocol(packConverter.getGson(), "1.21.4");
+        String best = null;
+        for (Map.Entry<String, JsonElement> entry : table.entrySet()) {
+            int protocol = Util.getVersionProtocol(packConverter.getGson(), entry.getKey());
+            if (protocol < minProtocol || protocol > to || !entry.getValue().isJsonObject()) {
+                continue;
+            }
+            if (best == null || compareVersions(entry.getKey(), best) > 0) {
+                best = entry.getKey();
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        JsonObject map = table.getAsJsonObject(best);
+        if (!map.has(stem) || !map.get(stem).isJsonPrimitive()) {
+            return EMBEDDED_KEEP;
+        }
+        String id = map.get(stem).getAsString();
+        return id.isEmpty() ? EMBEDDED_KEEP : id;
+    }
+
+    private JsonObject embeddedTable() {
+        if (!embeddedLoaded) {
+            embeddedLoaded = true;
+            JsonObject loaded = JsonUtil.readJsonResource(packConverter.getGson(), "/forwards/deleted_item_models.json");
+            embeddedDeletedItemModels = loaded == null ? new JsonObject() : loaded;
+        }
+        return embeddedDeletedItemModels;
+    }
+
+    /**
+     * Blockbench files sometimes store a bare texture name ({@code tower_display})
+     * while the PNG lives at {@code textures/item/tower_display.png}. Prefix the
+     * folder the pack actually has. A particle slot that names a missing bare
+     * texture is pointed at another texture in the same model.
+     */
+    private void resolveBarePackTextures(JsonObject textureObject, Path modelFile) {
+        if (textureObject == null || textureObject.entrySet().isEmpty()) {
+            return;
+        }
+        Path texturesRoot = namespaceTexturesRoot(modelFile);
+        if (texturesRoot == null || !Files.isDirectory(texturesRoot)) {
+            return;
+        }
+        String fallbackRef = null;
+        for (String key : new ArrayList<>(textureObject.keySet())) {
+            if (!textureObject.get(key).isJsonPrimitive()) {
+                continue;
+            }
+            String value = textureObject.get(key).getAsString();
+            if (value.startsWith("#")) {
+                if (fallbackRef == null) {
+                    fallbackRef = value;
+                }
+                continue;
+            }
+            String namespace = null;
+            String path = value;
+            int colon = value.indexOf(':');
+            if (colon >= 0) {
+                namespace = value.substring(0, colon);
+                path = value.substring(colon + 1);
+            }
+            if (path.contains("/")) {
+                if (fallbackRef == null && packTextureExists(texturesRoot, path)) {
+                    fallbackRef = "#" + key;
+                }
+                continue;
+            }
+            if (path.isEmpty() || path.contains("..")) {
+                continue;
+            }
+            String located = locateBareTexture(texturesRoot, path);
+            if (located == null) {
+                continue;
+            }
+            String rewritten = namespace == null ? located : namespace + ":" + located;
+            if (!rewritten.equals(value)) {
+                textureObject.addProperty(key, rewritten);
+                Logger.debug("Bare texture " + value + " → " + rewritten);
+            }
+            if (fallbackRef == null) {
+                fallbackRef = "#" + key;
+            }
+        }
+        if (fallbackRef == null || "#particle".equals(fallbackRef)
+                || !textureObject.has("particle") || !textureObject.get("particle").isJsonPrimitive()) {
+            return;
+        }
+        String particle = textureObject.get("particle").getAsString();
+        if (isMissingBareTexture(texturesRoot, particle)) {
+            textureObject.addProperty("particle", fallbackRef);
+            Logger.debug("Missing particle texture " + particle + " → " + fallbackRef);
+        }
+    }
+
+    private static Path namespaceTexturesRoot(Path modelFile) {
+        if (modelFile == null) {
+            return null;
+        }
+        Path cur = modelFile.getParent();
+        while (cur != null) {
+            Path name = cur.getFileName();
+            if (name != null && "models".equals(name.toString())) {
+                Path namespaceDir = cur.getParent();
+                return namespaceDir == null ? null : namespaceDir.resolve("textures");
+            }
+            cur = cur.getParent();
+        }
+        return null;
+    }
+
+    private static boolean packTextureExists(Path texturesRoot, String relativePath) {
+        if (relativePath == null || relativePath.isEmpty() || relativePath.contains("..")) {
+            return false;
+        }
+        return Files.isRegularFile(texturesRoot.resolve(relativePath.replace("/", File.separator) + ".png"));
+    }
+
+    private static String locateBareTexture(Path texturesRoot, String name) {
+        String[] prefixes = {"item/", "block/", "misc/", ""};
+        for (String prefix : prefixes) {
+            String relative = prefix + name;
+            if (packTextureExists(texturesRoot, relative)) {
+                return relative;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isMissingBareTexture(Path texturesRoot, String value) {
+        if (value == null || value.isEmpty() || value.startsWith("#")) {
+            return false;
+        }
+        String path = value;
+        int colon = value.indexOf(':');
+        if (colon >= 0) {
+            path = value.substring(colon + 1);
+        }
+        if (path.isEmpty() || path.contains("/") || path.contains("..")) {
+            return false;
+        }
+        return locateBareTexture(texturesRoot, path) == null;
+    }
+
+    /**
+     * @return replacement model id when {@code minecraft:item/&lt;stem&gt;} is not a file
+     * in the target vanilla tree, or null to keep the original id
+     */
+    private String vanillaReplacementForDeletedItemModel(String modelId) {
+        if (modelId == null || !modelId.startsWith("minecraft:item/")) {
+            return null;
+        }
+        String stem = modelId.substring("minecraft:item/".length());
+        if (stem.isEmpty() || stem.indexOf('/') >= 0 || !stem.matches("[a-z0-9_]+")) {
+            return null;
+        }
+        String embedded = embeddedReplacement(stem);
+        if (EMBEDDED_KEEP.equals(embedded)) {
+            return null;
+        }
+        if (embedded != null) {
+            return embedded.equals(modelId) ? null : embedded;
+        }
+        Path vanilla = targetVanillaDir();
+        if (vanilla == null) {
+            return null;
+        }
+        Path modelFile = vanilla.resolve("assets/minecraft/models/item/" + stem + ".json");
+        if (Files.isRegularFile(modelFile)) {
+            return null;
+        }
+        Path itemDef = vanilla.resolve("assets/minecraft/items/" + stem + ".json");
+        if (!Files.isRegularFile(itemDef)) {
+            return null;
+        }
+        try {
+            JsonObject root = JsonUtil.readJson(packConverter.getGson(), itemDef);
+            String display = displayModelFromItemDef(root);
+            if (display == null || display.isEmpty() || display.equals(modelId)) {
+                return null;
+            }
+            return display;
+        } catch (IOException e) {
+            Logger.debug("Could not read vanilla item def for " + stem + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Plain {@code minecraft:model} id, or the fallback of a select/range_dispatch
+     * whose fallback is a plain model (bee nest / beehive inventory icon).
+     */
+    private static String displayModelFromItemDef(JsonObject itemDef) {
+        if (itemDef == null || !itemDef.has("model") || !itemDef.get("model").isJsonObject()) {
+            return null;
+        }
+        JsonObject node = itemDef.getAsJsonObject("model");
+        if (!node.has("type") || !node.get("type").isJsonPrimitive()) {
+            return null;
+        }
+        String type = node.get("type").getAsString();
+        if ("minecraft:model".equals(type) || "model".equals(type)) {
+            return plainModelId(node);
+        }
+        if ("minecraft:select".equals(type) || "minecraft:range_dispatch".equals(type)
+                || "select".equals(type) || "range_dispatch".equals(type)) {
+            if (node.has("fallback") && node.get("fallback").isJsonObject()) {
+                return plainModelId(node.getAsJsonObject("fallback"));
+            }
+        }
+        return null;
+    }
+
+    private static String plainModelId(JsonObject node) {
+        if (node == null || !node.has("type") || !node.get("type").isJsonPrimitive()) {
+            return null;
+        }
+        String type = node.get("type").getAsString();
+        if (!"minecraft:model".equals(type) && !"model".equals(type)) {
+            return null;
+        }
+        if (!node.has("model") || !node.get("model").isJsonPrimitive()) {
+            return null;
+        }
+        String id = node.get("model").getAsString();
+        return id.isEmpty() ? null : id;
+    }
+
+    /**
+     * Newest extracted vanilla tree at or before {@code to} that already uses
+     * {@code assets/minecraft/items} (protocol &gt;= 1.21.4).
+     */
+    private Path targetVanillaDir() {
+        if (!vanillaDirLookedUp) {
+            vanillaDirLookedUp = true;
+            targetVanillaDir = locateTargetVanillaDir();
+        }
+        return targetVanillaDir;
+    }
+
+    private Path locateTargetVanillaDir() {
+        int minProtocol = Util.getVersionProtocol(packConverter.getGson(), "1.21.4");
+        Path best = null;
+        String bestName = null;
+        for (Path root : vanillaRoots()) {
+            if (root == null || !Files.isDirectory(root)) {
+                continue;
+            }
+            File[] children = root.toFile().listFiles();
+            if (children == null) {
+                continue;
+            }
+            for (File child : children) {
+                if (!child.isDirectory()) {
+                    continue;
+                }
+                String name = child.getName();
+                int protocol = Util.getVersionProtocol(packConverter.getGson(), name);
+                if (protocol < minProtocol || protocol > to) {
+                    continue;
+                }
+                if (bestName == null || compareVersions(name, bestName) > 0) {
+                    bestName = name;
+                    best = child.toPath();
+                }
+            }
+        }
+        return best;
+    }
+
+    private List<Path> vanillaRoots() {
+        List<Path> roots = new ArrayList<>();
+        String env = System.getenv("RPC_VANILLA");
+        if (env != null && !env.isBlank()) {
+            roots.add(Path.of(env));
+        }
+        String prop = System.getProperty("rpc.vanilla");
+        if (prop != null && !prop.isBlank()) {
+            roots.add(Path.of(prop));
+        }
+        roots.add(Path.of("").toAbsolutePath().normalize().resolve("knowledge").resolve("vanilla"));
+        if (pack != null && pack.getWorkingPath() != null) {
+            Path abs = pack.getWorkingPath().toAbsolutePath().normalize();
+            for (Path parent = abs; parent != null; parent = parent.getParent()) {
+                roots.add(parent.resolve("knowledge").resolve("vanilla"));
+            }
+        }
+        return roots;
+    }
+
+    private static int compareVersions(String left, String right) {
+        int[] a = parseVersionParts(left);
+        int[] b = parseVersionParts(right);
+        if (a == null || b == null) {
+            return left.compareTo(right);
+        }
+        int n = Math.max(a.length, b.length);
+        for (int i = 0; i < n; i++) {
+            int va = i < a.length ? a[i] : 0;
+            int vb = i < b.length ? b[i] : 0;
+            if (va != vb) {
+                return Integer.compare(va, vb);
+            }
+        }
+        return 0;
+    }
+
+    private static int[] parseVersionParts(String name) {
+        String[] parts = name.split("\\.");
+        int[] out = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                out[i] = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return out;
     }
 
     /**

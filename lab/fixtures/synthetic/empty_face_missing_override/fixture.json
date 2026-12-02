@@ -1,0 +1,21 @@
+{
+  "from": "1.20.2",
+  "to": "26.3",
+  "concern": "Unresolved #empty faces are dropped, and override models missing from the pack use the host model",
+  "expect_paths": [
+    "assets/minecraft/models/item/turtle_scute.json",
+    "assets/minecraft/items/iron_hoe.json",
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/item/turtle_scute.json|crow/black",
+    "assets/minecraft/items/iron_hoe.json|minecraft:item/custom/play",
+    "assets/minecraft/items/iron_hoe.json|minecraft:item/iron_hoe",
+    "conversion_review.json|missing_override_model"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/item/turtle_scute.json|#empty",
+    "assets/minecraft/items/iron_hoe.json|minecraft:item/iron_hoe5"
+  ],
+  "notes": "Blockbench #empty is not a texture. iron_hoe5 is not in the pack and is not a vanilla item; the threshold stays and points at the host hoe."
+}

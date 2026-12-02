@@ -1,0 +1,13 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "item/iron_helmet"
+  },
+  "overrides": [
+    {"predicate": {"custom_model_data": 210}, "model": "item/tnt"},
+    {"predicate": {"custom_model_data": 140}, "model": "item/bee_nest"},
+    {"predicate": {"custom_model_data": 1}, "model": "item/red_concrete"},
+    {"predicate": {"custom_model_data": 110}, "model": "item/honeycomb"},
+    {"predicate": {"custom_model_data": 4}, "model": "item/custom_helmet_icon"}
+  ]
+}

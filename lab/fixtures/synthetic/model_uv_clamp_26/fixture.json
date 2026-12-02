@@ -3,7 +3,12 @@
   "to": "26.1",
   "concern": "clamp nested Blockbench UVs >16 (item/presentation/) for 26.x FaceBakery",
   "expect_paths": [
-    "assets/minecraft/models/item/presentation/base.json"
+    "assets/minecraft/models/item/presentation/base.json",
+    "assets/animated_java/models/pigwam/skull.json"
   ],
-  "notes": "Must recurse into item/presentation/; down UV 16.03125 \u2192 16"
+  "expect_absent": [
+    "assets/animated_java/models/pigwam/skull.json|25",
+    "assets/animated_java/models/pigwam/skull.json|19"
+  ],
+  "notes": "Must recurse into item/presentation/ and non-minecraft namespaces; down UV 16.03125 and animated_java 25 clamp to 16"
 }

@@ -3,6 +3,8 @@ set -euo pipefail
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$LAB/.." && pwd)"
 cd "$REPO"
+echo "[build] embed deleted item-model shims"
+python3 "$LAB/harness/embed_deleted_item_models.py"
 # clean avoids stale shaded Console jar embedding outdated Forwards classes
 echo "[build] mvn -q -DskipTests clean package"
 mvn -q -DskipTests clean package
