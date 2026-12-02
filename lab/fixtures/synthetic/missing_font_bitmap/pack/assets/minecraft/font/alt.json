@@ -1,0 +1,16 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "minecraft:gone/dup.png",
+      "ascent": 8,
+      "chars": ["D"]
+    },
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/present.png",
+      "ascent": 8,
+      "chars": ["E"]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "from": "1.19.2",
+  "to": "1.21.11",
+  "concern": "1.21.11+ a missing bitmap font provider drops the whole font; retarget a unique filename or drop the provider",
+  "expect_paths": [
+    "assets/minecraft/font/default.json",
+    "assets/minecraft/font/alt.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/font/default.json|minecraft:custom/kernel.png",
+    "assets/minecraft/font/default.json|minecraft:font/present.png",
+    "assets/minecraft/font/alt.json|minecraft:font/present.png"
+  ],
+  "expect_absent": [
+    "assets/minecraft/font/default.json|sprite/kernel.png",
+    "assets/minecraft/font/default.json|missing_glyph",
+    "assets/minecraft/font/alt.json|gone/dup"
+  ]
+}

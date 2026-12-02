@@ -34,6 +34,7 @@ import com.agentdid127.resourcepack.forwards.impl.v1_21.textures.EnchantGlintCon
 import com.agentdid127.resourcepack.forwards.impl.v1_21.textures.PostEffectShadersConverter1_21_2;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.textures.SaddleEquipmentConverter1_21_5;
 import com.agentdid127.resourcepack.forwards.impl.v1_21_11.other.ItemsAtlasConverter1_21_11;
+import com.agentdid127.resourcepack.forwards.impl.v1_21_11.other.MissingBitmapFontConverter1_21_11;
 import com.agentdid127.resourcepack.forwards.impl.v1_21_11.other.ParticleTextureFallbackConverter;
 import com.agentdid127.resourcepack.forwards.impl.v1_21_11.textures.CelestialSlicerUpdater1_21_11;
 import com.agentdid127.resourcepack.forwards.impl.v26_1.other.IncompatibleCoreShaderStripper26_1;
@@ -105,6 +106,8 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new TitleConverter1_20(this));
 		// 1.20: legacy_unicode font provider → minecraft:include/unifont.
 		this.registerConverter(new LegacyUnicodeFontConverter1_20(this));
+		// 1.21.11+: a missing bitmap provider drops the whole font (default unloads the pack).
+		this.registerConverter(new MissingBitmapFontConverter1_21_11(this));
 		this.registerConverter(new GuiSlicerConverter1_20_2(this, from));
 		this.registerConverter(new ImageFormatConverter1_20_3(this));
 		this.registerConverter(new MapIconSlicerConverter1_20_5(this, from));
