@@ -39,6 +39,7 @@ You are working in the ResourcePackConverter fork. The Java project is the repos
 - **L1** (optional): Faithful `convert(A→B)` vs official B — soft path/pixel score.
 - **L2** (`run_tsf.sh`): Terra Swoop Force — assert Barney / presentation / projector host wiring + `tsf:` atlas needs.
 - **L3** (later): in-game screenshots — not required for hop work.
+- **Client log smoke** (`./lab/harness/run_client.sh`, optional): launch a real client and score `latest.log` for missing textures and model bake errors. Not required for hop work. Not a substitute for L3 screenshots. Reports land in `lab/reports/client_<version>_<pack>.json`.
 
 ## Subagent split (recommended)
 

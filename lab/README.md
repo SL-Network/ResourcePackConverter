@@ -14,6 +14,17 @@ cd ~/SL-ResourcePackConverter
 
 Reports land in `lab/reports/`. Agent rules: `lab/AGENTS.md`. Hop split: `lab/.agent/hop-assignments.md`.
 
+## Client log smoke (optional)
+
+Launches an offline Minecraft client, loads one resource pack, and scores `logs/latest.log` for missing textures and model bake errors. Not part of L0, and not a substitute for in-game screenshots. The first run downloads that client into `lab/.cache/` (gitignored). OpenGL versions use `xvfb` when `DISPLAY` is unset. 26.x needs a real `DISPLAY`.
+
+```bash
+./lab/harness/run_client.sh --self-test 1.21.4
+./lab/harness/run_client.sh 1.21.4 path/to/pack
+```
+
+Reports: `lab/reports/client_<version>_<pack>.json`.
+
 ## Tree
 
 ```text

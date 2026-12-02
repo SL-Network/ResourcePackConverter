@@ -6,6 +6,7 @@
 
 # Large / downloaded
 knowledge/vanilla/
+.cache/
 fixtures/golden/faithful/*.zip
 fixtures/golden/faithful/*/
 reports/*
