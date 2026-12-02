@@ -57,7 +57,7 @@
     "63": {
       "versions": ["1.21.6"],
       "rules": [
-        "core shader uniforms moved into uniform blocks; packs shipping shaders need updates",
+        "core shader uniforms moved into uniform blocks (dynamictransforms / projection / fog / globals); loose ModelViewMat, ProjMat, ColorModulator, Fog*, ScreenSize fail to link and the client drops the pack. fog_distance + vertexDistance become fog_spherical_distance / fog_cylindrical_distance",
         "block model rotations no longer limited to multiples of 22.5",
         "leash sound renames; entity/leashknot/break sound added",
         "panorama textures must all be the same size and square",
@@ -82,7 +82,8 @@
         "pack_format becomes major.minor; pack.mcmeta may use min_format / max_format",
         "block/item sprite chain → iron_chain",
         "environment/end_flash.png + weather.end_flash; copper block/item assets additive",
-        "some post-processing vertex shaders merged (triangle vs quad); core/lightmap.fsh tweaks"
+        "some post-processing vertex shaders merged (triangle vs quad); core/lightmap.fsh tweaks",
+        "core shaders #version 150 → #version 330 (1.21.8 position.vsh is still 150; 1.21.9 is 330)"
       ],
       "evidence": [
         "knowledge/renames/1.21.8-1.21.10.json: textures/block/chain.png → textures/block/iron_chain.png; textures/item/chain.png → textures/item/iron_chain.png",
@@ -94,7 +95,8 @@
       "rules": [
         "items atlas split (snapshot format 73.0 / 25w45a): item/ (+ trim item overlays) move from atlases/blocks.json to atlases/items.json (no mipmaps)",
         "all textures used in an item model must come from the same atlas (items or blocks); block models must use the blocks atlas",
-        "celestial textures under environment/celestial/ (CelestialSlicerUpdater1_21_11)"
+        "celestial textures under environment/celestial/ (CelestialSlicerUpdater1_21_11)",
+        "LineWidth leaves DynamicTransforms and becomes a vertex input (in float LineWidth); 1.21.10 still has it in the block"
       ],
       "evidence": [
         "knowledge/vanilla/1.21.11/assets/minecraft/atlases/items.json",

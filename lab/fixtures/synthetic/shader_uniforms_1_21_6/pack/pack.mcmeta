@@ -1,0 +1,6 @@
+{
+  "pack": {
+    "pack_format": 55,
+    "description": "1.21.5 core shaders that must become uniform blocks"
+  }
+}

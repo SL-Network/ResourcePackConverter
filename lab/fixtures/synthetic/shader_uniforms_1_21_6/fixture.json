@@ -1,0 +1,29 @@
+{
+  "from": "1.21.5",
+  "to": "1.21.11",
+  "concern": "1.21.5 core shaders use loose uniforms and fog_distance. 1.21.11 rejects the pack unless those move into uniform blocks, GLSL 330, and LineWidth as a vertex input.",
+  "expect_paths": [
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/shaders/core/position.vsh|#version 330",
+    "assets/minecraft/shaders/core/position.vsh|fog_spherical_distance",
+    "assets/minecraft/shaders/core/position.vsh|fog_cylindrical_distance",
+    "assets/minecraft/shaders/core/position_color.fsh|#moj_import <minecraft:dynamictransforms.glsl>",
+    "assets/minecraft/shaders/core/position_color.vsh|#moj_import <minecraft:projection.glsl>",
+    "assets/minecraft/shaders/core/position_tex_color.fsh|#moj_import <minecraft:globals.glsl>",
+    "assets/minecraft/shaders/core/position_tex_color.vsh|#moj_import <minecraft:dynamictransforms.glsl>",
+    "assets/minecraft/shaders/core/rendertype_lines.vsh|in float LineWidth",
+    "conversion_review.json|shader_uniform_blocks_1_21_6"
+  ],
+  "expect_absent": [
+    "assets/minecraft/shaders/core/position.vsh|fog_distance(",
+    "assets/minecraft/shaders/core/position.vsh|uniform mat4 ProjMat",
+    "assets/minecraft/shaders/core/position.fsh|uniform vec4 FogColor",
+    "assets/minecraft/shaders/core/position.fsh|uniform vec4 ColorModulator",
+    "assets/minecraft/shaders/core/position_color.fsh|uniform vec4 ColorModulator",
+    "assets/minecraft/shaders/core/position_tex_color.fsh|uniform vec2 ScreenSize",
+    "assets/minecraft/shaders/core/position_tex_color.fsh|uniform mat4 ProjMat",
+    "assets/minecraft/shaders/core/rendertype_lines.vsh|uniform float LineWidth"
+  ]
+}

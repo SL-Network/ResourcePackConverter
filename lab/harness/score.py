@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -271,6 +272,59 @@ def _looks_like_pre_vulkan_glsl(path: Path) -> bool:
     ):
         return True
     return False
+
+
+def _target_is_1_21_6_through_1_21(target_hint: str | None) -> bool:
+    """1.21.6–1.21.x, where core uniforms live in blocks and shaders are still OpenGL."""
+    if not target_hint or _target_is_26_or_later(target_hint):
+        return False
+    parts = str(target_hint).split(".")
+    try:
+        major = int(parts[0])
+        minor = int(parts[1]) if len(parts) > 1 else 0
+        patch = int(parts[2]) if len(parts) > 2 else 0
+    except ValueError:
+        return False
+    if (major, minor) != (1, 21):
+        return False
+    return patch >= 6
+
+
+_LOOSE_CORE_UNIFORM = re.compile(
+    r"(?m)^[ \t]*uniform[ \t]+(?:mat4[ \t]+(?:ProjMat|ModelViewMat)|"
+    r"vec4[ \t]+(?:ColorModulator|FogColor)|int[ \t]+FogShape|vec2[ \t]+ScreenSize)\b"
+)
+
+
+def check_core_shader_uniform_blocks_1_21_6(pack: Path, target_hint: str | None) -> list[dict]:
+    """1.21.6–1.21.11: loose core uniforms fail program link and the client drops the pack."""
+    if not _target_is_1_21_6_through_1_21(target_hint):
+        return []
+    shaders = pack / "assets"
+    if not shaders.is_dir():
+        return []
+    stale: list[str] = []
+    for path in shaders.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".vsh", ".fsh", ".glsl"}:
+            continue
+        rel = path.relative_to(pack).as_posix()
+        if "/shaders/" not in f"/{rel}":
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if _LOOSE_CORE_UNIFORM.search(text) or "fog_distance(" in text:
+            stale.append(rel)
+    if not stale:
+        return []
+    return [
+        {
+            "level": "error",
+            "id": "core_shader_uniforms_not_blocked_1_21_6",
+            "msg": "1.21.6+ pack still has loose core uniforms or fog_distance(); "
+            "the client rejects the pack (DynamicTransforms / Fog block mismatch)",
+            "examples": stale[:15],
+            "count": len(stale),
+        }
+    ]
 
 
 def check_core_shaders_stripped_26_1(pack: Path, target_hint: str | None) -> list[dict]:
@@ -2370,6 +2424,7 @@ def main() -> int:
     findings.extend(check_custom_armor_equipment(pack, args.to))
     findings.extend(check_entity_layout_26_1(pack, args.to))
     findings.extend(check_core_shaders_stripped_26_1(pack, args.to))
+    findings.extend(check_core_shader_uniform_blocks_1_21_6(pack, args.to))
     findings.extend(check_beds_signs_pillars_26_2(pack, args.to))
     findings.extend(check_trim_palettes_26_3(pack, args.to))
     findings.extend(check_custom_palettes_26_3(pack, args.to))

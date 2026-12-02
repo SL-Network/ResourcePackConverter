@@ -28,6 +28,7 @@ import com.agentdid127.resourcepack.forwards.impl.v1_21.other.ArmorOverlayTintIn
 import com.agentdid127.resourcepack.forwards.impl.v1_21.other.CustomEquipmentJsonConverter1_21_2;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.other.EmptyArmorSlotTextureConverter1_21_4;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.other.LeatherArmorItemsTintConverter1_21_4;
+import com.agentdid127.resourcepack.forwards.impl.v1_21.other.CoreShaderUniformBlockConverter1_21_6;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.other.ShaderProgramJsonRemover1_21_5;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.textures.ArmorMoverConverter1_21_2;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.textures.EnchantGlintConverter1_21_5;
@@ -126,6 +127,8 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new EnchantGlintConverter1_21_5(this));
 		// 1.21.5: remove obsolete core/post shader program JSON (wiki pack_format 55).
 		this.registerConverter(new ShaderProgramJsonRemover1_21_5(this));
+		// 1.21.6+: loose core uniforms → uniform blocks, or the client rejects the pack.
+		this.registerConverter(new CoreShaderUniformBlockConverter1_21_6(this));
 		this.registerConverter(new CelestialSlicerUpdater1_21_11(this));
 		// After AtlasConverter1_19_3 may have stuffed item/ into blocks.json; peel into items.json.
 		// Also dual-stitches models/armor onto items for hand models.
