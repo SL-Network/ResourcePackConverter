@@ -44,6 +44,13 @@ public final class InputSpec {
 				return false;
 			}
 			for (OutputSpec output : outputs) {
+				if (!output.canWrite(image)) {
+					// Texture does not match the vanilla atlas layout at any usable scale
+					// (e.g. a 16x16 sign); leave it untouched so it is flagged for review.
+					return false;
+				}
+			}
+			for (OutputSpec output : outputs) {
 				output.write(assetsRoot, inputPath, image);
 			}
 		}

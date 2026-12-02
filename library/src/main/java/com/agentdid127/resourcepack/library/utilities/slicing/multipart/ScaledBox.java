@@ -37,6 +37,15 @@ public final class ScaledBox {
 		return h * imgHeight / totalH;
 	}
 
+	/** True if this box maps to a non-empty, in-bounds region of an image of the given size. */
+	public boolean fits(int imgWidth, int imgHeight) {
+		int sw = scaleW(imgWidth);
+		int sh = scaleH(imgHeight);
+		return sw > 0 && sh > 0
+			&& scaleX(imgWidth) + sw <= imgWidth
+			&& scaleY(imgHeight) + sh <= imgHeight;
+	}
+
 	public int totalW() {
 		return totalW;
 	}

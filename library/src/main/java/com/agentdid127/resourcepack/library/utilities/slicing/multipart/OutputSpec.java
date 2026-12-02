@@ -48,6 +48,25 @@ public final class OutputSpec {
 		return relativePath;
 	}
 
+	/**
+	 * False when the input is too small (e.g. a low-res or placeholder texture) for this
+	 * output's UV boxes to resolve to a non-empty region.
+	 */
+	public boolean canWrite(BufferedImage input) {
+		if (simpleBox != null) {
+			return simpleBox.fits(input.getWidth(), input.getHeight());
+		}
+		if (regions.isEmpty()) {
+			return false;
+		}
+		for (TransformedRegion region : regions) {
+			if (!region.fits(input)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public void write(Path assetsRoot, Path inputImagePath, BufferedImage input) throws IOException {
 		Path outputPath = assetsRoot.resolve(relativePath.replace("/", java.io.File.separator));
 		Files.createDirectories(outputPath.getParent());

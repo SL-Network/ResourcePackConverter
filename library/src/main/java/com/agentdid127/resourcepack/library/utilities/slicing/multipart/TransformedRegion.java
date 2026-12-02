@@ -29,6 +29,10 @@ public final class TransformedRegion {
 		return box;
 	}
 
+	public boolean fits(BufferedImage input) {
+		return box.fits(input.getWidth(), input.getHeight());
+	}
+
 	public void blit(BufferedImage input, BufferedImage output) {
 		int width = input.getWidth();
 		int height = input.getHeight();
