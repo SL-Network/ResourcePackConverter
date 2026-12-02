@@ -20,5 +20,13 @@
     "assets/minecraft/equipment/custom.json",
     "assets/minecraft/items/leather_chestplate.json",
     "assets/minecraft/atlases/items.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/equipment/custom.json|\"humanoid\":",
+    "assets/minecraft/equipment/noxcrew.json|\"humanoid\":"
+  ],
+  "expect_absent": [
+    "assets/minecraft/equipment/custom.json|humanoid_baby",
+    "assets/minecraft/equipment/noxcrew.json|humanoid_baby"
   ]
 }

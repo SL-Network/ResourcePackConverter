@@ -115,7 +115,7 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new MapIconSlicerConverter1_20_5(this, from));
 		this.registerConverter(new ArmorMoverConverter1_21_2(this));
 		// After ArmorMover: custom theatrical materials → equipment/<id>.json (vanilla shape + dyeable).
-		this.registerConverter(new CustomEquipmentJsonConverter1_21_2(this));
+		this.registerConverter(new CustomEquipmentJsonConverter1_21_2(this, to));
 		this.registerConverter(new PostEffectShadersConverter1_21_2(this));
 		// 1.21.4+: strip tintindex from overlay faces; ensure leather items/*.json dye tints.
 		this.registerConverter(new ArmorOverlayTintIndexConverter1_21_4(this));

@@ -2087,6 +2087,35 @@ def check_blocks_atlas_reserved_directories(pack: Path, target_hint: str | None)
     return findings
 
 
+def check_humanoid_baby_before_26_1(pack: Path, target_hint: str | None) -> list[dict]:
+    """1.21.2–1.21.11 equipment JSON has no humanoid_baby key; the client rejects the file."""
+    findings: list[dict] = []
+    if not _target_at_least(target_hint, 1, 21, 2) or _target_is_26_or_later(target_hint):
+        return findings
+    equip = pack / "assets" / "minecraft" / "equipment"
+    if not equip.is_dir():
+        return findings
+    hits: list[str] = []
+    for path in sorted(equip.glob("*.json")):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "humanoid_baby" in text:
+            hits.append(path.relative_to(pack).as_posix())
+    if hits:
+        findings.append(
+            {
+                "level": "error",
+                "id": "humanoid_baby_before_26_1",
+                "msg": "equipment JSON contains humanoid_baby before 26.1; the client rejects the file",
+                "examples": hits[:20],
+                "count": len(hits),
+            }
+        )
+    return findings
+
+
 def check_legacy_unicode_font(pack: Path, target_hint: str | None) -> list[dict]:
     """1.20+ rejects the legacy_unicode font provider."""
     findings: list[dict] = []
@@ -2716,6 +2745,7 @@ def main() -> int:
     findings.extend(check_items_atlas_split(pack, args.to))
     findings.extend(check_blocks_atlas_reserved_directories(pack, args.to))
     findings.extend(check_legacy_unicode_font(pack, args.to))
+    findings.extend(check_humanoid_baby_before_26_1(pack, args.to))
     findings.extend(check_duplicate_paletted_sprites(pack, args.to))
     findings.extend(check_model_particle_fallback(pack, args.to))
     findings.extend(check_empty_armor_slot_remap(pack, args.to))

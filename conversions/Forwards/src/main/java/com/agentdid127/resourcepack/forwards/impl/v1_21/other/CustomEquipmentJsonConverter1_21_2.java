@@ -53,8 +53,11 @@ public class CustomEquipmentJsonConverter1_21_2 extends Converter {
 		"brown_carpet", "green_carpet", "red_carpet", "black_carpet"
 	);
 
-	public CustomEquipmentJsonConverter1_21_2(PackConverter packConverter) {
+	private final int to;
+
+	public CustomEquipmentJsonConverter1_21_2(PackConverter packConverter, int to) {
 		super(packConverter);
+		this.to = to;
 	}
 
 	@Override
@@ -111,7 +114,10 @@ public class CustomEquipmentJsonConverter1_21_2 extends Converter {
 			if (hasHumanoid) {
 				JsonArray humanoidLayers = layerArray("minecraft:" + material, hasHumanoidOverlay);
 				layers.add("humanoid", humanoidLayers);
-				layers.add("humanoid_baby", humanoidLayers.deepCopy());
+				// humanoid_baby is a 26.1 equipment key. 1.21.11 rejects the whole file if it is present.
+				if (to >= Util.getVersionProtocol(packConverter.getGson(), "26.1")) {
+					layers.add("humanoid_baby", humanoidLayers.deepCopy());
+				}
 			}
 			if (hasLeggings) {
 				layers.add("humanoid_leggings",
