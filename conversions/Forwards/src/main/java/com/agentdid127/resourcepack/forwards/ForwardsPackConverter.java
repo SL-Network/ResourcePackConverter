@@ -135,7 +135,7 @@ public class ForwardsPackConverter extends PackConverter {
 		// Also dual-stitches models/armor onto items for hand models.
 		this.registerConverter(new ItemsAtlasConverter1_21_11(this));
 		// After atlas/item rewrites: fill missing model particle slots (#layer0 / #0 / first key).
-		this.registerConverter(new ParticleTextureFallbackConverter(this));
+		this.registerConverter(new ParticleTextureFallbackConverter(this, to));
 		// 26.1 (84.0): entity textures into per-entity folders / renamed variants.
 		this.registerConverter(new EntityTextureLayoutConverter26_1(this));
 		// After armor move + entity layout: drop blocks-atlas dirs vanilla already owns.

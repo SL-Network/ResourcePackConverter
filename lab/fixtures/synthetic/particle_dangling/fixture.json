@@ -1,0 +1,15 @@
+{
+  "from": "1.16.5",
+  "to": "26.3",
+  "concern": "dangling particle path is retargeted to a key whose PNG exists",
+  "expect_paths": [
+    "assets/minecraft/models/item/job.json",
+    "assets/minecraft/textures/item/real.png"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/item/job.json|\"particle\": \"#0\""
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/item/job.json|item/missing"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "0": "item/real",
+    "particle": "item/missing"
+  }
+}
