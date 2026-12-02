@@ -1833,6 +1833,35 @@ def _looks_like_nonitem_alias(item_path: str) -> bool:
     )
 
 
+def check_legacy_unicode_font(pack: Path, target_hint: str | None) -> list[dict]:
+    """1.20+ rejects the legacy_unicode font provider."""
+    findings: list[dict] = []
+    if not _target_at_least(target_hint, 1, 20, 0):
+        return findings
+    assets = pack / "assets"
+    if not assets.is_dir():
+        return findings
+    hits: list[str] = []
+    for font in assets.glob("*/font/*.json"):
+        try:
+            text = font.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "legacy_unicode" in text:
+            hits.append(font.relative_to(pack).as_posix())
+    if hits:
+        findings.append(
+            {
+                "level": "error",
+                "id": "legacy_unicode_font",
+                "msg": "font provider legacy_unicode is invalid on 1.20+; expected minecraft:include/unifont",
+                "examples": hits[:20],
+                "count": len(hits),
+            }
+        )
+    return findings
+
+
 def _atlas_type_name(src: dict) -> str:
     typ = str(src.get("type") or "")
     if ":" in typ:
@@ -2347,6 +2376,7 @@ def main() -> int:
     findings.extend(check_custom_ns_atlas(pack))
     findings.extend(check_invalid_texture_resource_locations(pack, args.to))
     findings.extend(check_items_atlas_split(pack, args.to))
+    findings.extend(check_legacy_unicode_font(pack, args.to))
     findings.extend(check_duplicate_paletted_sprites(pack, args.to))
     findings.extend(check_model_particle_fallback(pack, args.to))
     findings.extend(check_empty_armor_slot_remap(pack, args.to))

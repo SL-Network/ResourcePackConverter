@@ -22,6 +22,7 @@ import com.agentdid127.resourcepack.forwards.impl.v1_19.textures.WidgetSlidersCr
 import com.agentdid127.resourcepack.forwards.impl.v1_20.other.ImageFormatConverter1_20_3;
 import com.agentdid127.resourcepack.forwards.impl.v1_20.textures.GuiSlicerConverter1_20_2;
 import com.agentdid127.resourcepack.forwards.impl.v1_20.textures.MapIconSlicerConverter1_20_5;
+import com.agentdid127.resourcepack.forwards.impl.v1_20.other.LegacyUnicodeFontConverter1_20;
 import com.agentdid127.resourcepack.forwards.impl.v1_20.textures.TitleConverter1_20;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.other.ArmorOverlayTintIndexConverter1_21_4;
 import com.agentdid127.resourcepack.forwards.impl.v1_21.other.CustomEquipmentJsonConverter1_21_2;
@@ -102,6 +103,8 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new EnchantPathConverter1_19_4(this));
 		this.registerConverter(new WidgetSlidersCreator1_19_4(this));
 		this.registerConverter(new TitleConverter1_20(this));
+		// 1.20: legacy_unicode font provider → minecraft:include/unifont.
+		this.registerConverter(new LegacyUnicodeFontConverter1_20(this));
 		this.registerConverter(new GuiSlicerConverter1_20_2(this, from));
 		this.registerConverter(new ImageFormatConverter1_20_3(this));
 		this.registerConverter(new MapIconSlicerConverter1_20_5(this, from));
