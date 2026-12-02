@@ -1045,6 +1045,63 @@ def check_expect_paths(pack: Path, expect_paths: list[str]) -> list[dict]:
     return findings
 
 
+def _split_expect_spec(spec: str) -> tuple[str, str] | None:
+    """`relative/path|needle` — path may not contain '|'; needle may contain ':'."""
+    if "|" not in spec:
+        return None
+    rel, needle = spec.split("|", 1)
+    rel = rel.strip().replace("\\", "/").lstrip("/")
+    if not rel or needle == "":
+        return None
+    return rel, needle
+
+
+def check_expect_text(pack: Path, specs: list[str], *, absent: bool) -> list[dict]:
+    findings = []
+    finding_id = "unexpected_text" if absent else "missing_expect_text"
+    for spec in specs:
+        parsed = _split_expect_spec(spec)
+        if parsed is None:
+            findings.append(
+                {
+                    "level": "error",
+                    "id": "bad_expect_text",
+                    "msg": f"expect spec must be relative/path|text, got {spec!r}",
+                }
+            )
+            continue
+        rel, needle = parsed
+        path = pack / rel
+        if not path.is_file():
+            findings.append(
+                {
+                    "level": "error",
+                    "id": finding_id,
+                    "msg": f"{rel} missing; cannot check for {needle!r}",
+                }
+            )
+            continue
+        text = path.read_text(encoding="utf-8")
+        found = needle in text
+        if absent and found:
+            findings.append(
+                {
+                    "level": "error",
+                    "id": "unexpected_text",
+                    "msg": f"{rel} still contains {needle!r}",
+                }
+            )
+        elif not absent and not found:
+            findings.append(
+                {
+                    "level": "error",
+                    "id": "missing_expect_text",
+                    "msg": f"{rel} does not contain {needle!r}",
+                }
+            )
+    return findings
+
+
 def check_model_uvs_in_range(pack: Path, target_hint: str | None) -> list[dict]:
     """For 26.1+: face UVs must stay in [0, 16] or NativeImage translucency bake throws OOB."""
     findings: list[dict] = []
@@ -2257,6 +2314,18 @@ def main() -> int:
         default=[],
         help="relative pack path that must exist after convert",
     )
+    ap.add_argument(
+        "--expect-text",
+        action="append",
+        default=[],
+        help="relative/path|substring that must appear in that file",
+    )
+    ap.add_argument(
+        "--expect-absent",
+        action="append",
+        default=[],
+        help="relative/path|substring that must not appear in that file",
+    )
     args = ap.parse_args()
 
     pack = args.pack.resolve()
@@ -2283,6 +2352,8 @@ def main() -> int:
     findings.extend(check_empty_armor_slot_remap(pack, args.to))
     findings.extend(check_double_namespace_blockstates(pack))
     findings.extend(check_expect_paths(pack, args.expect_path))
+    findings.extend(check_expect_text(pack, args.expect_text, absent=False))
+    findings.extend(check_expect_text(pack, args.expect_absent, absent=True))
 
     errors = [f for f in findings if f.get("level") == "error" and f.get("id") not in args.expect_error]
     report = {

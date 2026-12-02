@@ -33,6 +33,14 @@ print('\n'.join(d.get('expect_error') or []))")
       [[ -n "$rel" ]] && EXPECT_ARGS+=(--expect-path "$rel")
     done < <(python3 -c "import json;d=json.load(open('$pack/fixture.json'));
 print('\n'.join(d.get('expect_paths') or []))")
+    while IFS= read -r spec; do
+      [[ -n "$spec" ]] && EXPECT_ARGS+=(--expect-text "$spec")
+    done < <(python3 -c "import json;d=json.load(open('$pack/fixture.json'));
+print('\n'.join(d.get('expect_text') or []))")
+    while IFS= read -r spec; do
+      [[ -n "$spec" ]] && EXPECT_ARGS+=(--expect-absent "$spec")
+    done < <(python3 -c "import json;d=json.load(open('$pack/fixture.json'));
+print('\n'.join(d.get('expect_absent') or []))")
   fi
   if ! python3 "$ROOT/harness/score.py" --pack "$CONVERTED" --to "$TO" --name "l0_${name}" "${EXPECT_ARGS[@]+"${EXPECT_ARGS[@]}"}"; then
     FAIL=1
