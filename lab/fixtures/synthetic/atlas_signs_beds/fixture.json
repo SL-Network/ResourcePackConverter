@@ -1,0 +1,16 @@
+{
+  "from": "1.16.5",
+  "to": "1.21.11",
+  "concern": "blocks.json must not directory-cover entity/bed or entity/signs while those atlases exist",
+  "expect_paths": [
+    "assets/minecraft/atlases/blocks.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity/creeper\""
+  ],
+  "expect_absent": [
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity/bed\"",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity/signs\"",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity\","
+  ]
+}

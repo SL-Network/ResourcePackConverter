@@ -16,6 +16,7 @@ import com.agentdid127.resourcepack.forwards.impl.v1_15.textures.ChestConverter1
 import com.agentdid127.resourcepack.forwards.impl.v1_15.textures.EnchantConverter1_15;
 import com.agentdid127.resourcepack.forwards.impl.v1_18.textures.ParticleConverter1_18;
 import com.agentdid127.resourcepack.forwards.impl.v1_19.other.AtlasConverter1_19_3;
+import com.agentdid127.resourcepack.forwards.impl.v1_19.other.BlocksAtlasReservedDirectoryConverter;
 import com.agentdid127.resourcepack.forwards.impl.v1_19.textures.EnchantPathConverter1_19_4;
 import com.agentdid127.resourcepack.forwards.impl.v1_19.textures.CreativeTabsConverter1_19_3;
 import com.agentdid127.resourcepack.forwards.impl.v1_19.textures.WidgetSlidersCreator1_19_4;
@@ -100,7 +101,7 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new EnchantConverter1_15(this));
 		this.registerConverter(new ParticleConverter1_18(this));
 		this.registerConverter(new InventoryConverter(this));
-		this.registerConverter(new AtlasConverter1_19_3(this));
+		this.registerConverter(new AtlasConverter1_19_3(this, to));
 		this.registerConverter(new CreativeTabsConverter1_19_3(this));
 		this.registerConverter(new EnchantPathConverter1_19_4(this));
 		this.registerConverter(new WidgetSlidersCreator1_19_4(this));
@@ -137,6 +138,8 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new ParticleTextureFallbackConverter(this));
 		// 26.1 (84.0): entity textures into per-entity folders / renamed variants.
 		this.registerConverter(new EntityTextureLayoutConverter26_1(this));
+		// After armor move + entity layout: drop blocks-atlas dirs vanilla already owns.
+		this.registerConverter(new BlocksAtlasReservedDirectoryConverter(this, to));
 		// 26.1: DarkenWorldFactor → BossOverlayWorldDarkeningFactor; AmbientLightFactor N/A review.
 		this.registerConverter(new ShaderLightmapUniformConverter26_1(this));
 		// 26.2 (88.0): beds/signs atlases + Mojang slicer; pillar sides; text/block shader renames.

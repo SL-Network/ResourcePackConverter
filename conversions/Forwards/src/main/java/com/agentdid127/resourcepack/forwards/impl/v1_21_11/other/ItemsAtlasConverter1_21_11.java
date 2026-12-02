@@ -13,13 +13,16 @@ import com.google.gson.JsonObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -133,15 +136,16 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 		// sprites (never same-id block/ dual-stitch) and rewrite item-facing refs.
 		dualStitchItemModelBlockTexturesOntoItems(pack.getWorkingPath(), gson);
 
-		// Dual-stitch models/armor onto items (keep on blocks too). Item hand models
-		// (TSF colored_arm_model) sample models/armor; blocks atlas mipmaps muddy dyes.
+		// Put models/armor on the items atlas only. The blocks copy shares sprite ids
+		// and 26.x warns those duplicates will be rejected. Item hand models sample
+		// the items atlas (no mipmaps).
 		dualStitchModelsArmorOntoItems(pack.getWorkingPath(), gson);
 	}
 
 	/**
-	 * Ensure {@code atlases/items.json} includes directory sources for
-	 * {@code models/armor} (and parent {@code models} if already on blocks) when the
-	 * pack ships those textures. Does not remove them from blocks.json.
+	 * Ensure {@code atlases/items.json} includes a {@code models/armor} directory
+	 * source, then remove that coverage from {@code blocks.json} so the same sprite
+	 * id is not on both atlases.
 	 */
 	static void dualStitchModelsArmorOntoItems(Path packRoot, Gson gson) throws IOException {
 		Path texturesArmor = packRoot.resolve(
@@ -179,7 +183,7 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 			itemsJson.add("sources", itemsSources);
 		}
 
-		// Prefer mirroring whatever directory prefixes AtlasConverter put on blocks.
+		// Copy only models/armor (not the parent models/ tree) onto items.
 		Path blocksPath = atlasesPath.resolve("blocks.json");
 		boolean addedFromBlocks = false;
 		if (Files.exists(blocksPath)) {
@@ -190,7 +194,7 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 						continue;
 					}
 					JsonObject source = element.getAsJsonObject();
-					if (isModelsArmorDirectorySource(source)
+					if (isStrictModelsArmorDirectory(source)
 						&& !containsEquivalentSource(itemsSources, source)) {
 						itemsSources.add(source.deepCopy());
 						addedFromBlocks = true;
@@ -208,7 +212,137 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 		}
 
 		JsonUtil.writeJson(gson, itemsPath, itemsJson);
-		Logger.debug("Dual-stitched models/armor directory source(s) onto items atlas");
+		removeModelsArmorFromBlocks(packRoot, gson, blocksPath);
+		Logger.debug("Stitched models/armor onto items atlas and removed it from blocks");
+	}
+
+	/**
+	 * Drop {@code models} / {@code models/armor} directory sources from blocks.
+	 * A broad {@code models} source is split into its non-armor children so other
+	 * model textures stay on the blocks atlas.
+	 */
+	static void removeModelsArmorFromBlocks(Path packRoot, Gson gson, Path blocksPath) throws IOException {
+		if (!Files.exists(blocksPath)) {
+			return;
+		}
+		JsonObject blocksJson = JsonUtil.readJson(gson, blocksPath);
+		if (blocksJson == null || !blocksJson.has("sources") || !blocksJson.get("sources").isJsonArray()) {
+			return;
+		}
+		JsonArray sources = blocksJson.getAsJsonArray("sources");
+		JsonArray remaining = new JsonArray();
+		boolean removedModelsParent = false;
+		for (JsonElement element : sources) {
+			if (!element.isJsonObject()) {
+				remaining.add(element);
+				continue;
+			}
+			JsonObject source = element.getAsJsonObject();
+			if (isModelsArmorDirectorySource(source)) {
+				String dir = directorySourcePath(source);
+				if (dir.equals("models")) {
+					removedModelsParent = true;
+				}
+				continue;
+			}
+			remaining.add(source);
+		}
+		if (removedModelsParent) {
+			addModelsSiblingDirectories(packRoot, remaining);
+			addModelsLooseSingles(packRoot, remaining);
+		}
+		blocksJson.add("sources", remaining);
+		JsonUtil.writeJson(gson, blocksPath, blocksJson);
+	}
+
+	private static void addModelsSiblingDirectories(Path packRoot, JsonArray sources) throws IOException {
+		Path assets = packRoot.resolve("assets");
+		if (!Files.isDirectory(assets)) {
+			return;
+		}
+		Set<String> present = new LinkedHashSet<>();
+		for (JsonElement element : sources) {
+			if (element.isJsonObject()) {
+				present.add(directorySourcePath(element.getAsJsonObject()));
+			}
+		}
+		try (DirectoryStream<Path> namespaces = Files.newDirectoryStream(assets)) {
+			for (Path ns : namespaces) {
+				Path models = ns.resolve("textures").resolve("models");
+				if (!Files.isDirectory(models)) {
+					continue;
+				}
+				try (DirectoryStream<Path> children = Files.newDirectoryStream(models)) {
+					for (Path child : children) {
+						if (!Files.isDirectory(child)) {
+							continue;
+						}
+						String name = child.getFileName().toString();
+						if ("armor".equals(name)) {
+							continue;
+						}
+						String dir = "models/" + name;
+						if (present.add(dir)) {
+							JsonObject source = new JsonObject();
+							source.addProperty("type", "directory");
+							source.addProperty("source", dir);
+							source.addProperty("prefix", dir + "/");
+							sources.add(source);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private static void addModelsLooseSingles(Path packRoot, JsonArray sources) throws IOException {
+		Path assets = packRoot.resolve("assets");
+		if (!Files.isDirectory(assets)) {
+			return;
+		}
+		try (DirectoryStream<Path> namespaces = Files.newDirectoryStream(assets)) {
+			for (Path ns : namespaces) {
+				if (!Files.isDirectory(ns)) {
+					continue;
+				}
+				Path models = ns.resolve("textures").resolve("models");
+				if (!Files.isDirectory(models)) {
+					continue;
+				}
+				try (DirectoryStream<Path> children = Files.newDirectoryStream(models, "*.png")) {
+					for (Path png : children) {
+						String stem = png.getFileName().toString();
+						stem = stem.substring(0, stem.length() - 4);
+						String path = "models/" + stem;
+						String resource = "minecraft".equals(ns.getFileName().toString())
+							? path
+							: ns.getFileName().toString() + ":" + path;
+						JsonObject single = new JsonObject();
+						single.addProperty("type", "single");
+						single.addProperty("resource", resource);
+						if (!containsEquivalentSource(sources, single)) {
+							sources.add(single);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private static String directorySourcePath(JsonObject source) {
+		if (!source.has("source") || !source.get("source").isJsonPrimitive()) {
+			return "";
+		}
+		return source.get("source").getAsString().replace("\\", "/").replaceAll("^/+|/+$", "");
+	}
+
+	/** {@code models/armor} itself, not the parent {@code models} directory. */
+	static boolean isStrictModelsArmorDirectory(JsonObject source) {
+		if (!isModelsArmorDirectorySource(source)) {
+			return false;
+		}
+		String dir = directorySourcePath(source);
+		return dir.equals("models/armor") || dir.startsWith("models/armor/");
 	}
 
 	static boolean isModelsArmorDirectorySource(JsonObject source) {
@@ -350,6 +484,9 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 	 * sprite aliases on {@code atlases/items.json} ({@code resource}=original,
 	 * {@code sprite}={@code item/&lt;path&gt;}) and rewrite model refs. Never same-id
 	 * dual-stitch {@code block/...} onto items (that rejects terrain models in-game).
+	 * Models referenced by a blockstate, including {@code parent} chains, are skipped:
+	 * they must keep sampling the blocks atlas even when they live under
+	 * {@code models/custom}.
 	 *
 	 * <p>Generated {@code paletted_permutations} sprites (e.g. {@code pixel/pixel_*})
 	 * are covered by mirroring those sources onto items; no fake {@code single}s.
@@ -371,8 +508,12 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 		Set<String> resourcesToAlias = new LinkedHashSet<>();
 		Set<JsonObject> palettedToMirror = new LinkedHashSet<>();
 		boolean anyModelNeedsPaletted = false;
+		Set<Path> blockstateModels = blockstateReferencedModels(packRoot, gson);
 
 		for (Path file : itemFacingModels) {
+			if (blockstateModels.contains(file.toAbsolutePath().normalize())) {
+				continue;
+			}
 			JsonObject model;
 			try {
 				model = JsonUtil.readJson(gson, file);
@@ -403,8 +544,8 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 				if (path.equals("item") || path.startsWith("item/")) {
 					continue;
 				}
-				// models/armor is dual-stitched by directory under the same sprite ids
-				// (intentional; terrain does not sample those sprites).
+				// models/armor lives only on the items atlas (directory source). Do not
+				// also alias those ids, and do not put them back on blocks.
 				if (path.equals("models") || path.startsWith("models/")) {
 					continue;
 				}
@@ -629,7 +770,11 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 		return paths;
 	}
 
-	/** Item-facing model JSON files: everything under {@code models/**} except {@code models/block/**}. */
+	/**
+	 * Item-facing model JSON files: everything under {@code models/**} except
+	 * {@code models/block/**}. Callers also skip blockstate targets
+	 * ({@link #blockstateReferencedModels}).
+	 */
 	static List<Path> listItemFacingModelFiles(Path packRoot) throws IOException {
 		List<Path> files = new ArrayList<>();
 		Path assets = packRoot.resolve("assets");
@@ -667,6 +812,153 @@ public class ItemsAtlasConverter1_21_11 extends Converter {
 			});
 		}
 		return files;
+	}
+
+	/**
+	 * Model files a blockstate points at, plus models reached through {@code parent}.
+	 * Those stay on the blocks atlas even when they live outside {@code models/block}.
+	 */
+	static Set<Path> blockstateReferencedModels(Path packRoot, Gson gson) throws IOException {
+		Set<Path> files = new LinkedHashSet<>();
+		Path assets = packRoot.resolve("assets");
+		if (!Files.isDirectory(assets)) {
+			return files;
+		}
+		ArrayDeque<String> pending = new ArrayDeque<>();
+		Set<String> seen = new HashSet<>();
+		File[] namespaces = assets.toFile().listFiles();
+		if (namespaces == null) {
+			return files;
+		}
+		for (File nsDir : namespaces) {
+			if (!nsDir.isDirectory()) {
+				continue;
+			}
+			Path states = nsDir.toPath().resolve("blockstates");
+			if (!Files.isDirectory(states)) {
+				continue;
+			}
+			try (DirectoryStream<Path> stream = Files.newDirectoryStream(states, "*.json")) {
+				for (Path stateFile : stream) {
+					JsonObject root;
+					try {
+						root = JsonUtil.readJson(gson, stateFile);
+					} catch (IOException ignored) {
+						continue;
+					}
+					if (root == null) {
+						continue;
+					}
+					collectBlockstateModelIds(root, pending);
+				}
+			}
+		}
+		while (!pending.isEmpty()) {
+			String modelId = pending.removeFirst();
+			if (!seen.add(modelId)) {
+				continue;
+			}
+			Path modelFile = resolveModelFile(packRoot, modelId);
+			if (modelFile == null || !Files.isRegularFile(modelFile)) {
+				continue;
+			}
+			files.add(modelFile.toAbsolutePath().normalize());
+			JsonObject model;
+			try {
+				model = JsonUtil.readJson(gson, modelFile);
+			} catch (IOException ignored) {
+				continue;
+			}
+			if (model == null || !model.has("parent") || !model.get("parent").isJsonPrimitive()) {
+				continue;
+			}
+			String parentId = normalizeModelId(model.get("parent").getAsString());
+			if (parentId != null) {
+				pending.add(parentId);
+			}
+		}
+		return files;
+	}
+
+	private static void collectBlockstateModelIds(JsonObject root, ArrayDeque<String> pending) {
+		if (root.has("variants") && root.get("variants").isJsonObject()) {
+			for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("variants").entrySet()) {
+				collectVariantModelIds(entry.getValue(), pending);
+			}
+		}
+		if (root.has("multipart") && root.get("multipart").isJsonArray()) {
+			for (JsonElement part : root.getAsJsonArray("multipart")) {
+				if (!part.isJsonObject()) {
+					continue;
+				}
+				JsonObject partObject = part.getAsJsonObject();
+				if (partObject.has("apply")) {
+					collectVariantModelIds(partObject.get("apply"), pending);
+				}
+			}
+		}
+	}
+
+	private static void collectVariantModelIds(JsonElement element, ArrayDeque<String> pending) {
+		if (element == null || element.isJsonNull()) {
+			return;
+		}
+		if (element.isJsonArray()) {
+			for (JsonElement child : element.getAsJsonArray()) {
+				collectVariantModelIds(child, pending);
+			}
+			return;
+		}
+		if (!element.isJsonObject()) {
+			return;
+		}
+		JsonObject object = element.getAsJsonObject();
+		if (!object.has("model") || !object.get("model").isJsonPrimitive()) {
+			return;
+		}
+		String modelId = normalizeModelId(object.get("model").getAsString());
+		if (modelId != null) {
+			pending.add(modelId);
+		}
+	}
+
+	static String normalizeModelId(String raw) {
+		if (raw == null) {
+			return null;
+		}
+		String trimmed = raw.replace("\\", "/").trim();
+		if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+			return null;
+		}
+		if (trimmed.endsWith(".json")) {
+			trimmed = trimmed.substring(0, trimmed.length() - ".json".length());
+		}
+		String namespace = "minecraft";
+		String path = trimmed;
+		int colon = trimmed.indexOf(':');
+		if (colon >= 0) {
+			namespace = trimmed.substring(0, colon);
+			path = trimmed.substring(colon + 1);
+		}
+		path = path.replaceAll("^/+", "");
+		if (namespace.isEmpty() || path.isEmpty() || path.contains(":") || namespace.contains("/")) {
+			return null;
+		}
+		return namespace + ":" + path;
+	}
+
+	private static Path resolveModelFile(Path packRoot, String modelId) {
+		int colon = modelId.indexOf(':');
+		if (colon < 0) {
+			return null;
+		}
+		String namespace = modelId.substring(0, colon);
+		String path = modelId.substring(colon + 1);
+		if (path.contains("..")) {
+			return null;
+		}
+		return packRoot.resolve("assets").resolve(namespace).resolve("models")
+			.resolve(path.replace("/", File.separator) + ".json");
 	}
 
 	/**

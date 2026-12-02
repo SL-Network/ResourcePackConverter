@@ -1,0 +1,21 @@
+{
+  "from": "1.16.5",
+  "to": "26.3",
+  "concern": "blocks.json must not directory-cover dedicated atlases or models/armor",
+  "expect_paths": [
+    "assets/minecraft/atlases/blocks.json",
+    "assets/minecraft/atlases/items.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity/creeper\"",
+    "assets/minecraft/atlases/blocks.json|\"resource\": \"entity/loose\"",
+    "assets/minecraft/atlases/items.json|\"source\": \"models/armor\""
+  ],
+  "expect_absent": [
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity\",",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"entity/banner\"",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"mob_effect\"",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"models/armor\"",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"models\","
+  ]
+}

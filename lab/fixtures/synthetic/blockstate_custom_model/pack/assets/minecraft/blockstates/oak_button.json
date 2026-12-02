@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": { "model": "custom/chair" }
+  },
+  "multipart": [
+    {
+      "apply": [
+        { "model": "custom/chair" }
+      ]
+    }
+  ]
+}

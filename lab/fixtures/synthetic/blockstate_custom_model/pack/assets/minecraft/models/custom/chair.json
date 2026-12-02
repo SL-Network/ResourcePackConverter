@@ -1,0 +1,7 @@
+{
+  "parent": "custom/chair_base",
+  "textures": {
+    "0": "custom/chair",
+    "particle": "custom/chair"
+  }
+}

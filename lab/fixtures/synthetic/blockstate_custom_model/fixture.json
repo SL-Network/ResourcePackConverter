@@ -1,0 +1,24 @@
+{
+  "from": "1.16.5",
+  "to": "1.21.11",
+  "concern": "blockstate models outside models/block stay on the blocks atlas; item-only custom models still alias onto items",
+  "expect_paths": [
+    "assets/minecraft/atlases/blocks.json",
+    "assets/minecraft/atlases/items.json",
+    "assets/minecraft/models/custom/chair.json",
+    "assets/minecraft/models/custom/chair_base.json",
+    "assets/minecraft/models/custom/widget.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/custom/chair.json|custom/chair",
+    "assets/minecraft/models/custom/chair_base.json|custom/chair_base",
+    "assets/minecraft/models/custom/widget.json|item/custom/widget",
+    "assets/minecraft/atlases/blocks.json|\"source\": \"custom\"",
+    "assets/minecraft/atlases/items.json|minecraft:custom/widget",
+    "assets/minecraft/atlases/items.json|minecraft:item/custom/widget"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/custom/chair.json|item/custom/chair",
+    "assets/minecraft/models/custom/chair_base.json|item/custom/chair_base"
+  ]
+}

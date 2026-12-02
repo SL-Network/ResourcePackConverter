@@ -1539,27 +1539,12 @@ def check_items_atlas_split(pack: Path, target_hint: str | None) -> list[dict]:
                 }
             )
 
-    # models/armor residuals used by item hand models must also sit on the items atlas
-    # (blocks atlas mipmaps muddy dyed sleeves; dual-stitch is intentional).
+    # models/armor must sit on the items atlas only. The same sprite id on blocks
+    # is a duplicate the 26.x client says it will reject.
     models_armor = pack / "assets" / "minecraft" / "textures" / "models" / "armor"
     if models_armor.is_dir() and any(models_armor.glob("*.png")):
-        items_has_models_armor = False
-        if items.is_file():
-            data = load_json(items)
-            for src in data.get("sources") or []:
-                if not isinstance(src, dict):
-                    continue
-                typ = str(src.get("type") or "")
-                if ":" in typ:
-                    typ = typ.split(":", 1)[-1]
-                if typ != "directory":
-                    continue
-                directory = str(src.get("source") or "").replace("\\", "/").strip("/")
-                if directory in ("models", "models/armor") or directory.startswith(
-                    "models/armor/"
-                ):
-                    items_has_models_armor = True
-                    break
+        items_has_models_armor = _atlas_covers_models_armor(items) if items.is_file() else False
+        blocks_has_models_armor = _atlas_covers_models_armor(blocks) if blocks.is_file() else False
         if not items_has_models_armor:
             findings.append(
                 {
@@ -1567,7 +1552,18 @@ def check_items_atlas_split(pack: Path, target_hint: str | None) -> list[dict]:
                     "id": "models_armor_missing_from_items_atlas",
                     "msg": (
                         "1.21.11+ textures/models/armor present but atlases/items.json "
-                        "has no models/armor (or models) directory source"
+                        "has no models/armor directory source"
+                    ),
+                }
+            )
+        elif blocks_has_models_armor:
+            findings.append(
+                {
+                    "level": "error",
+                    "id": "models_armor_still_on_blocks_atlas",
+                    "msg": (
+                        "1.21.11+ blocks.json still directory-covers models/armor; "
+                        "those sprites belong only on the items atlas"
                     ),
                 }
             )
@@ -1575,8 +1571,8 @@ def check_items_atlas_split(pack: Path, target_hint: str | None) -> list[dict]:
             findings.append(
                 {
                     "level": "info",
-                    "id": "models_armor_dual_stitched_items",
-                    "msg": "models/armor dual-stitched onto items atlas",
+                    "id": "models_armor_on_items_atlas",
+                    "msg": "models/armor is on the items atlas and not on blocks",
                 }
             )
 
@@ -1887,6 +1883,61 @@ def _looks_like_nonitem_alias(item_path: str) -> bool:
     )
 
 
+def _atlas_directory(src: dict) -> str:
+    if not isinstance(src, dict) or _atlas_type_name(src) != "directory":
+        return ""
+    return str(src.get("source") or "").replace("\\", "/").strip("/")
+
+
+def _atlas_covers_models_armor(atlas_path: Path) -> bool:
+    data = load_json(atlas_path)
+    for src in data.get("sources") or []:
+        directory = _atlas_directory(src)
+        if directory in ("models", "models/armor") or directory.startswith("models/armor/"):
+            return True
+    return False
+
+
+def check_blocks_atlas_reserved_directories(pack: Path, target_hint: str | None) -> list[dict]:
+    """blocks.json must not directory-cover sprites vanilla already puts on another atlas."""
+    findings: list[dict] = []
+    if not _target_at_least(target_hint, 1, 19, 3):
+        return findings
+    blocks = pack / "assets" / "minecraft" / "atlases" / "blocks.json"
+    if not blocks.is_file():
+        return findings
+    reserved = ["entity/banner", "entity/shield", "entity/chest", "entity/shulker"]
+    if _target_at_least(target_hint, 1, 20, 0):
+        reserved.append("entity/decorated_pot")
+    if _target_at_least(target_hint, 1, 21, 6):
+        reserved.append("mob_effect")
+    # beds.json and signs.json own these directories until 26.2 removes both atlases.
+    # _target_at_least treats every 26.x as newer than 1.x, so gate the cutoff separately.
+    if not _target_at_least_26_2(target_hint):
+        reserved.extend(["entity/bed", "entity/signs"])
+    data = load_json(blocks)
+    bad: list[str] = []
+    for src in data.get("sources") or []:
+        directory = _atlas_directory(src)
+        if not directory:
+            continue
+        for root in reserved:
+            if directory == root or directory.startswith(root + "/") or root.startswith(directory + "/"):
+                bad.append(directory)
+                break
+    if bad:
+        findings.append(
+            {
+                "level": "error",
+                "id": "blocks_atlas_reserved_directory",
+                "msg": "blocks.json directory source overlaps a dedicated atlas",
+                "examples": bad[:20],
+                "count": len(bad),
+            }
+        )
+    return findings
+
+
 def check_legacy_unicode_font(pack: Path, target_hint: str | None) -> list[dict]:
     """1.20+ rejects the legacy_unicode font provider."""
     findings: list[dict] = []
@@ -2021,6 +2072,81 @@ def _items_atlas_generated_paletted_sprites(pack: Path) -> set[str]:
     return out
 
 
+def _normalize_model_id(raw: str) -> str | None:
+    """Resource id for a blockstate or model parent. Default namespace is minecraft."""
+    if not isinstance(raw, str):
+        return None
+    trimmed = raw.replace("\\", "/").strip()
+    if not trimmed or trimmed.startswith("#"):
+        return None
+    if trimmed.endswith(".json"):
+        trimmed = trimmed[: -len(".json")]
+    namespace = "minecraft"
+    path = trimmed
+    if ":" in trimmed:
+        namespace, path = trimmed.split(":", 1)
+    path = path.lstrip("/")
+    if not namespace or not path or ":" in path or "/" in namespace:
+        return None
+    return f"{namespace}:{path}"
+
+
+def _collect_variant_model_ids(element, pending: list[str]) -> None:
+    if isinstance(element, list):
+        for child in element:
+            _collect_variant_model_ids(child, pending)
+        return
+    if isinstance(element, dict) and isinstance(element.get("model"), str):
+        model_id = _normalize_model_id(element["model"])
+        if model_id:
+            pending.append(model_id)
+
+
+def _blockstate_referenced_models(pack: Path) -> set[Path]:
+    """Model files a blockstate points at, plus models reached through parent."""
+    assets = pack / "assets"
+    if not assets.is_dir():
+        return set()
+    pending: list[str] = []
+    for ns in assets.iterdir():
+        states = ns / "blockstates"
+        if not ns.is_dir() or not states.is_dir():
+            continue
+        for state_file in states.glob("*.json"):
+            data = load_json(state_file)
+            if not isinstance(data, dict):
+                continue
+            variants = data.get("variants")
+            if isinstance(variants, dict):
+                for value in variants.values():
+                    _collect_variant_model_ids(value, pending)
+            multipart = data.get("multipart")
+            if isinstance(multipart, list):
+                for part in multipart:
+                    if isinstance(part, dict) and "apply" in part:
+                        _collect_variant_model_ids(part["apply"], pending)
+    seen: set[str] = set()
+    files: set[Path] = set()
+    while pending:
+        model_id = pending.pop(0)
+        if model_id in seen:
+            continue
+        seen.add(model_id)
+        namespace, path = model_id.split(":", 1)
+        if ".." in path.split("/"):
+            continue
+        model_file = assets / namespace / "models" / f"{path}.json"
+        if not model_file.is_file():
+            continue
+        files.add(model_file.resolve())
+        model = load_json(model_file)
+        if isinstance(model, dict) and isinstance(model.get("parent"), str):
+            parent = _normalize_model_id(model["parent"])
+            if parent:
+                pending.append(parent)
+    return files
+
+
 def _item_model_unremapped_non_item_textures(pack: Path) -> list[str]:
     """Non-item/ refs still on item-facing models, excluding paletted + models/armor."""
     generated = _items_atlas_generated_paletted_sprites(pack)
@@ -2050,6 +2176,7 @@ def _item_model_unremapped_non_item_textures(pack: Path) -> list[str]:
     assets = pack / "assets"
     if not assets.is_dir():
         return []
+    blockstate_models = _blockstate_referenced_models(pack)
     for ns in assets.iterdir():
         if not ns.is_dir():
             continue
@@ -2062,6 +2189,8 @@ def _item_model_unremapped_non_item_textures(pack: Path) -> list[str]:
             except ValueError:
                 continue
             if rel.startswith("block/") or rel == "block":
+                continue
+            if model_path.resolve() in blockstate_models:
                 continue
             data = load_json(model_path)
             if not isinstance(data, dict):
@@ -2098,6 +2227,7 @@ def _item_model_missing_sprite_aliases(pack: Path) -> list[str]:
     assets = pack / "assets"
     if not assets.is_dir():
         return []
+    blockstate_models = _blockstate_referenced_models(pack)
     for ns in assets.iterdir():
         if not ns.is_dir():
             continue
@@ -2110,6 +2240,8 @@ def _item_model_missing_sprite_aliases(pack: Path) -> list[str]:
             except ValueError:
                 continue
             if rel.startswith("block/") or rel == "block":
+                continue
+            if model_path.resolve() in blockstate_models:
                 continue
             data = load_json(model_path)
             if not isinstance(data, dict):
@@ -2431,6 +2563,7 @@ def main() -> int:
     findings.extend(check_custom_ns_atlas(pack))
     findings.extend(check_invalid_texture_resource_locations(pack, args.to))
     findings.extend(check_items_atlas_split(pack, args.to))
+    findings.extend(check_blocks_atlas_reserved_directories(pack, args.to))
     findings.extend(check_legacy_unicode_font(pack, args.to))
     findings.extend(check_duplicate_paletted_sprites(pack, args.to))
     findings.extend(check_model_particle_fallback(pack, args.to))
