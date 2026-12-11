@@ -1,0 +1,19 @@
+{
+  "from": "1.12.2",
+  "to": "1.13",
+  "concern": "Bare 1.12 blockstate model ids must gain a block/ prefix, and a wrapper language object must flatten",
+  "expect_paths": [
+    "assets/minecraft/blockstates/sandstone_stairs.json",
+    "assets/minecraft/models/block/sandstone_outer_stairs1.json",
+    "pack.mcmeta"
+  ],
+  "expect_text": [
+    "assets/minecraft/blockstates/sandstone_stairs.json|block/sandstone_outer_stairs1",
+    "pack.mcmeta|en_oc",
+    "pack.mcmeta|Country/region name"
+  ],
+  "expect_absent": [
+    "assets/minecraft/blockstates/sandstone_stairs.json|\"model\": \"sandstone_outer_stairs1\"",
+    "pack.mcmeta|LANG_COUNTRY"
+  ]
+}

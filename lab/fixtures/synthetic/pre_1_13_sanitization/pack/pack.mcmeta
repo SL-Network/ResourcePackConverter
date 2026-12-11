@@ -1,0 +1,6 @@
+{
+  "pack": {
+    "pack_format": 3,
+    "description": "Pre-1.13 sanitization regression fixture"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "ambience.birds": {
+    "sounds": [
+      {
+        "name": "ambience/birds0",
+        "weight": 15
+      },
+      "ambience/birds1"
+    ]
+  }
+}

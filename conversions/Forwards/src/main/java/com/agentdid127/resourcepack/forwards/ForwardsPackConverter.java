@@ -48,9 +48,13 @@ import com.agentdid127.resourcepack.forwards.impl.v26_2.textures.PillarSideConve
 import com.agentdid127.resourcepack.forwards.impl.v26_3.other.TrimEquipmentOverrideConverter26_3;
 import com.agentdid127.resourcepack.forwards.impl.v26_3.textures.CustomPalettedPermutationsConverter26_3;
 import com.agentdid127.resourcepack.forwards.impl.v26_3.textures.TrimPaletteConverter26_3;
+import com.agentdid127.resourcepack.forwards.impl.v26_4.other.CubeTopParentConverter26_4;
+import com.agentdid127.resourcepack.forwards.impl.v26_4.other.ShaderScreenTriangleConverter26_4;
+import com.agentdid127.resourcepack.forwards.impl.v26_4.textures.GuiSpriteRenameConverter26_4;
 import com.agentdid127.resourcepack.forwards.impl.v1_9.textures.CompassConverter1_9;
 import com.agentdid127.resourcepack.forwards.impl.v1_9.textures.OffHandCreator1_9;
 import com.agentdid127.resourcepack.library.Converter;
+import com.agentdid127.resourcepack.library.LegacyClientReferenceFixer;
 import com.agentdid127.resourcepack.library.PackConverter;
 import com.agentdid127.resourcepack.library.pack.Pack;
 import com.agentdid127.resourcepack.library.utilities.Logger;
@@ -108,7 +112,7 @@ public class ForwardsPackConverter extends PackConverter {
 		this.registerConverter(new TitleConverter1_20(this));
 		// 1.20: legacy_unicode font provider → minecraft:include/unifont.
 		this.registerConverter(new LegacyUnicodeFontConverter1_20(this));
-		// 1.21.11+: a missing bitmap provider drops the whole font (default unloads the pack).
+		// 1.20+: a missing bitmap provider drops the whole font (default unloads the pack).
 		this.registerConverter(new MissingBitmapFontConverter1_21_11(this));
 		this.registerConverter(new GuiSlicerConverter1_20_2(this, from));
 		this.registerConverter(new ImageFormatConverter1_20_3(this));
@@ -131,9 +135,6 @@ public class ForwardsPackConverter extends PackConverter {
 		// 1.21.6+: loose core uniforms → uniform blocks, or the client rejects the pack.
 		this.registerConverter(new CoreShaderUniformBlockConverter1_21_6(this));
 		this.registerConverter(new CelestialSlicerUpdater1_21_11(this));
-		// After AtlasConverter1_19_3 may have stuffed item/ into blocks.json; peel into items.json.
-		// Also dual-stitches models/armor onto items for hand models.
-		this.registerConverter(new ItemsAtlasConverter1_21_11(this));
 		// After atlas/item rewrites: fill missing model particle slots (#layer0 / #0 / first key).
 		this.registerConverter(new ParticleTextureFallbackConverter(this, to));
 		// 26.1 (84.0): entity textures into per-entity folders / renamed variants.
@@ -145,6 +146,10 @@ public class ForwardsPackConverter extends PackConverter {
 		// 26.2 (88.0): beds/signs atlases + Mojang slicer; pillar sides; text/block shader renames.
 		this.registerConverter(new BedsSignsConverter26_2(this));
 		this.registerConverter(new PillarSideConverter26_2(this));
+		// After texture renames (pillar side, beds/signs): peel item/ out of blocks.json
+		// and alias block textures used by item models onto the items atlas. Running
+		// this before those renames leaves the alias pointing at a path the target removed.
+		this.registerConverter(new ItemsAtlasConverter1_21_11(this));
 		this.registerConverter(new ShaderTextConsolidationConverter26_2(this));
 		// 26.1+ last shader step: strip pack core/post GLSL — cannot reliably port to Vulkan/SPIR-V.
 		this.registerConverter(new IncompatibleCoreShaderStripper26_1(this));
@@ -153,6 +158,12 @@ public class ForwardsPackConverter extends PackConverter {
 		// After trim: custom atlas palette_key/permutations (e.g. pixel/*) → textures/palettes/.
 		this.registerConverter(new CustomPalettedPermutationsConverter26_3(this));
 		this.registerConverter(new TrimEquipmentOverrideConverter26_3(this));
+		// 26.4 (104.0): GUI sprite renames; cube_top parent; screenquad→screentriangle.
+		this.registerConverter(new GuiSpriteRenameConverter26_4(this));
+		this.registerConverter(new CubeTopParentConverter26_4(this));
+		this.registerConverter(new ShaderScreenTriangleConverter26_4(this));
+		// After model and blockstate renames: drop ids the target client cannot bake.
+		this.registerConverter(new LegacyClientReferenceFixer(this, to));
 	}
 
 	public void runPack(Pack pack) {

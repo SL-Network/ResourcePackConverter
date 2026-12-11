@@ -1,0 +1,18 @@
+{
+  "from": "26.3",
+  "to": "26.4",
+  "concern": "26.4 pack_format 104.0 GUI sprite renames and removals",
+  "expect_paths": [
+    "assets/minecraft/textures/gui/sprites/friends/tab.png",
+    "assets/minecraft/textures/gui/sprites/friends/tab_highlighted.png",
+    "assets/minecraft/textures/gui/sprites/widget/loading.png",
+    "assets/minecraft/textures/gui/sprites/pause_menu/feedback.png",
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "conversion_review.json|gui_sprite_removed_26_4",
+    "conversion_review.json|friends/button_disabled.png",
+    "conversion_review.json|friends/remove.png",
+    "conversion_review.json|toast/social_interactions.png"
+  ]
+}

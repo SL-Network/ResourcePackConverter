@@ -20,10 +20,17 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Generates assets/minecraft/atlases/blocks.json when crossing the 1.19.3 atlas cliff.
+ * Ensures assets/minecraft/atlases/blocks.json covers pack texture directories for
+ * every target that uses the blocks atlas (1.19.3+), not only the 1.19.2 crossing.
  * Directory sources are namespace-agnostic (source "npc" stitches every namespace's
  * textures/npc). Scans all assets/&lt;ns&gt;/textures so custom namespaces (demo, tsf)
  * get coverage for paths outside textures/block and textures/item.
+ *
+ * <p>Vanilla already stitches {@code block/} and {@code item/}. Those are written
+ * when this converter creates the file, and skipped when merging into a pack that
+ * already has {@code blocks.json}, so custom directories are added without
+ * duplicating vanilla sprites. {@code paletted_permutations} is removed when the
+ * target is 1.19.3 or older: that source type fails the whole atlas file there.
  *
  * <p>A directory source is recursive and also stitches vanilla files. Parents such as
  * {@code entity} therefore duplicate sprites vanilla already puts on banner, shield,
@@ -43,7 +50,7 @@ public class AtlasConverter1_19_3 extends Converter {
 
     @Override
     public boolean shouldConvert(Gson gson, int from, int to) {
-        return from <= Util.getVersionProtocol(gson, "1.19.2") && to >= Util.getVersionProtocol(gson, "1.19.3");
+        return to >= Util.getVersionProtocol(gson, "1.19.3");
     }
 
     @Override
@@ -73,6 +80,7 @@ public class AtlasConverter1_19_3 extends Converter {
         }
 
         if (directorySources.isEmpty() && singleSources.isEmpty()) {
+            stripExistingUnsupported(pack);
             return;
         }
 
@@ -89,17 +97,147 @@ public class AtlasConverter1_19_3 extends Converter {
             sources.add(singleSource(resource));
         }
         sources = excludeReservedSources(pack.getWorkingPath(), packConverter.getGson(), to, sources);
+        stripUnsupportedSources(packConverter.getGson(), to, sources);
         if (sources.isEmpty()) {
             return;
         }
 
-        JsonObject out = new JsonObject();
-        out.add("sources", sources);
-
         Path output = atlasesPath.resolve("blocks.json");
         if (!Files.exists(output)) {
+            JsonObject out = new JsonObject();
+            out.add("sources", sources);
             JsonUtil.writeJson(packConverter.getGson(), output, out);
+            return;
         }
+
+        JsonObject existing = JsonUtil.readJson(packConverter.getGson(), output);
+        if (existing == null || !existing.has("sources") || !existing.get("sources").isJsonArray()) {
+            JsonObject out = new JsonObject();
+            out.add("sources", sources);
+            JsonUtil.writeJson(packConverter.getGson(), output, out);
+            return;
+        }
+        JsonArray merged = existing.getAsJsonArray("sources");
+        int before = merged.size();
+        stripUnsupportedSources(packConverter.getGson(), to, merged);
+        boolean changed = merged.size() != before;
+        for (JsonElement element : sources) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            JsonObject candidate = element.getAsJsonObject();
+            if (isVanillaDefaultDirectory(candidate)) {
+                continue;
+            }
+            if (!coveredBy(merged, candidate)) {
+                merged.add(candidate);
+                changed = true;
+            }
+        }
+        JsonArray excluded = excludeReservedSources(pack.getWorkingPath(), packConverter.getGson(), to, merged);
+        if (changed || !excluded.equals(merged)) {
+            existing.add("sources", excluded);
+            JsonUtil.writeJson(packConverter.getGson(), output, existing);
+            Logger.debug("Merged pack texture directories into blocks.json");
+        }
+    }
+
+    /** A pack with no extra textures can still ship an atlas the target rejects. */
+    private void stripExistingUnsupported(Pack pack) throws IOException {
+        Path output = pack.getWorkingPath().resolve(
+                "assets/minecraft/atlases/blocks.json".replace("/", File.separator));
+        if (!Files.isRegularFile(output)) {
+            return;
+        }
+        JsonObject existing = JsonUtil.readJson(packConverter.getGson(), output);
+        if (existing == null || !existing.has("sources") || !existing.get("sources").isJsonArray()) {
+            return;
+        }
+        JsonArray merged = existing.getAsJsonArray("sources");
+        int before = merged.size();
+        stripUnsupportedSources(packConverter.getGson(), to, merged);
+        if (merged.size() != before) {
+            existing.add("sources", merged);
+            JsonUtil.writeJson(packConverter.getGson(), output, existing);
+        }
+    }
+
+    /**
+     * {@code paletted_permutations} is not a 1.19.3 atlas source. Leaving it in
+     * the file makes the client reject the whole atlas.
+     */
+    private static void stripUnsupportedSources(Gson gson, int to, JsonArray sources) {
+        if (to > Util.getVersionProtocol(gson, "1.19.3")) {
+            return;
+        }
+        for (int i = sources.size() - 1; i >= 0; i--) {
+            JsonElement element = sources.get(i);
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            if ("paletted_permutations".equals(sourceType(element.getAsJsonObject()))) {
+                sources.remove(i);
+            }
+        }
+    }
+
+    /** Vanilla already stitches these. Adding them again duplicates every sprite. */
+    private static boolean isVanillaDefaultDirectory(JsonObject source) {
+        if (!isDirectory(source)) {
+            return false;
+        }
+        String dir = directoryPath(source);
+        return "block".equals(dir) || "item".equals(dir);
+    }
+
+    private static boolean coveredBy(JsonArray existing, JsonObject candidate) {
+        if (isDirectory(candidate)) {
+            String dir = directoryPath(candidate);
+            if (dir.isEmpty()) {
+                return false;
+            }
+            for (JsonElement element : existing) {
+                if (!element.isJsonObject() || !isDirectory(element.getAsJsonObject())) {
+                    continue;
+                }
+                String have = directoryPath(element.getAsJsonObject());
+                if (have.isEmpty()) {
+                    continue;
+                }
+                if (dir.equals(have) || dir.startsWith(have + "/")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (isSingle(candidate)) {
+            if (containsEquivalentSingle(existing, candidate)) {
+                return true;
+            }
+            String path = singlePath(candidate);
+            if (path == null) {
+                return false;
+            }
+            for (JsonElement element : existing) {
+                if (!element.isJsonObject() || !isDirectory(element.getAsJsonObject())) {
+                    continue;
+                }
+                String have = directoryPath(element.getAsJsonObject());
+                if (have.isEmpty()) {
+                    continue;
+                }
+                if (path.equals(have) || path.startsWith(have + "/")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (JsonElement element : existing) {
+            if (element.isJsonObject() && element.getAsJsonObject().equals(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -213,7 +351,10 @@ public class AtlasConverter1_19_3 extends Converter {
             return roots;
         }
         // Vanilla atlases from 1.19.3: banner_patterns, shield_patterns, chests, shulker_boxes.
+        // banner_base.png sits next to entity/banner/, and a loose single of it
+        // duplicates the sprite vanilla already puts on banner_patterns.
         roots.add("entity/banner");
+        roots.add("entity/banner_base");
         roots.add("entity/shield");
         roots.add("entity/chest");
         roots.add("entity/shulker");

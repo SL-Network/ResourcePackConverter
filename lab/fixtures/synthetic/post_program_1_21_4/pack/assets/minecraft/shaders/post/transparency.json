@@ -1,0 +1,7 @@
+{
+  "targets": ["swap"],
+  "passes": [
+    {"name": "transparency", "intarget": "minecraft:main", "outtarget": "swap"},
+    {"name": "vertical", "intarget": "swap", "outtarget": "swap"}
+  ]
+}

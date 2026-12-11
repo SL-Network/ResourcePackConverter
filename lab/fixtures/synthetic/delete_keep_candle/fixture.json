@@ -1,0 +1,12 @@
+{
+  "from": "1.20.2",
+  "to": "1.16.5",
+  "concern": "A 1.17 delete-list texture that a model still references must be kept",
+  "expect_paths": [
+    "assets/minecraft/textures/item/red_candle.png",
+    "assets/minecraft/models/item/spirit.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/item/spirit.json|red_candle"
+  ]
+}

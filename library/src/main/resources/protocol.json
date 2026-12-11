@@ -386,5 +386,9 @@
 	"26.3": {
 		"protocol_version": 777,
 		"pack_format": 97.1
+	},
+	"26.4": {
+		"protocol_version": 778,
+		"pack_format": 104.0
 	}
 }

@@ -1367,6 +1367,26 @@ def check_model_uvs_in_range(pack: Path, target_hint: str | None) -> list[dict]:
     return findings
 
 
+def _model_id_is_host(ref: str, host: str) -> bool:
+    cleaned = ref.strip().lower()
+    if cleaned.startswith("minecraft:"):
+        cleaned = cleaned[len("minecraft:") :]
+    return cleaned == f"item/{host}"
+
+
+def _bakes_host_as_model(node, host: str) -> bool:
+    """True when an item definition bakes models/item/<host> as a plain model."""
+    if isinstance(node, dict):
+        typ = str(node.get("type") or "")
+        model = node.get("model")
+        if typ in ("minecraft:model", "model") and isinstance(model, str) and _model_id_is_host(model, host):
+            return True
+        return any(_bakes_host_as_model(value, host) for value in node.values())
+    if isinstance(node, list):
+        return any(_bakes_host_as_model(value, host) for value in node)
+    return False
+
+
 def check_items_host_models_valid(pack: Path, target_hint: str | None) -> list[dict]:
     """For 1.21.4+: models/item/<host>.json paired with items/<host>.json must bake (parent or elements).
 
@@ -1401,17 +1421,22 @@ def check_items_host_models_valid(pack: Path, target_hint: str | None) -> list[d
         elements = data.get("elements")
         has_elements = isinstance(elements, list) and len(elements) > 0
         if not has_parent and not has_elements:
-            findings.append(
-                {
-                    "level": "error",
-                    "id": "items_host_model_invalid_stub",
-                    "msg": (
-                        f"models/item/{host}.json has no parent/elements after CMD→items/ "
-                        f"(fallback minecraft:item/{host} would purple/black)"
-                    ),
-                }
-            )
-            continue
+            # Vanilla shield (and other entity items) are display-only. That is valid
+            # when items/<host>.json uses the file as a minecraft:special base, not as
+            # a plain minecraft:model that has to bake faces.
+            item_def = load_json(items_path)
+            if _bakes_host_as_model(item_def, host):
+                findings.append(
+                    {
+                        "level": "error",
+                        "id": "items_host_model_invalid_stub",
+                        "msg": (
+                            f"models/item/{host}.json has no parent/elements after CMD→items/ "
+                            f"(fallback minecraft:item/{host} would purple/black)"
+                        ),
+                    }
+                )
+                continue
         # Prefer restored vanilla block parent for former textures-only hosts
         parent = data.get("parent") if has_parent else None
         if isinstance(parent, str) and parent.replace("minecraft:", "") == f"block/{host}":

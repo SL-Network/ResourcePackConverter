@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -94,7 +95,7 @@ public class NameConverter extends Converter {
         Logger.addTab();
         // Less than 1.12
         if (from <= Util.getVersionProtocol(packConverter.getGson(), "1.12.2")
-                && to > Util.getVersionProtocol(packConverter.getGson(), "1.13")) {
+                && to >= Util.getVersionProtocol(packConverter.getGson(), "1.13")) {
             Logger.debug("Finding files that are less than 1.12");
             findFiles(minecraftPath);
         }
@@ -372,29 +373,27 @@ public class NameConverter extends Converter {
         if (path.toFile().exists()) {
             File directory = path.toFile();
             for (File file : Objects.requireNonNull(directory.listFiles())) {
-                if (file.isDirectory()) {
-                    if (file.getName().equals("items")) {
-                        Logger.debug("Found Items folder, renaming..");
-                        FileUtil.renameFile(path.resolve(file.getName()), file.getName().replaceAll("items", "item"));
-                    }
-
-                    if (file.getName().equals("blocks")) {
-                        Logger.debug("Found blocks folder, renaming..");
-                        FileUtil.renameFile(path.resolve(file.getName()), file.getName().replaceAll("blocks", "block"));
-                    }
-
-                    findFiles(file.toPath());
+                String origName = file.getName();
+                String targetName;
+                if (file.isDirectory() && origName.equals("items")) {
+                    Logger.debug("Found Items folder, renaming..");
+                    targetName = "item";
+                } else if (file.isDirectory() && origName.equals("blocks")) {
+                    Logger.debug("Found blocks folder, renaming..");
+                    targetName = "block";
+                } else {
+                    targetName = origName.replaceAll("[()]", "").replace(" ", "_").toLowerCase(Locale.ROOT);
                 }
 
-                if (file.getName().contains("(")) {
-                    FileUtil.renameFile(path.resolve(file.getName()), file.getName().replaceAll("[()]", ""));
+                if (!origName.equals(targetName)) {
+                    Logger.debug("Renamed: " + origName + "->" + targetName);
+                    FileUtil.renameFile(path.resolve(origName), targetName);
                 }
 
-                if (!file.getName().equals(file.getName().toLowerCase())) {
-                    Logger.debug("Renamed: " + file.getName() + "->" + file.getName().toLowerCase());
+                Path resolved = path.resolve(targetName);
+                if (resolved.toFile().isDirectory()) {
+                    findFiles(resolved);
                 }
-
-                FileUtil.renameFile(path.resolve(file.getName()), file.getName().toLowerCase());
             }
         }
     }

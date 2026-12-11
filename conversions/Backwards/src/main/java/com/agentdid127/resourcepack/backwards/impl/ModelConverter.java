@@ -50,6 +50,14 @@ public class ModelConverter extends Converter {
         if (models.toFile().exists()) {
             findFiles(models);
         }
+        // 1.21.4+ item definitions live in assets/minecraft/items, not models/.
+        if (to < Util.getVersionProtocol(packConverter.getGson(), "1.21.4")
+                && from >= Util.getVersionProtocol(packConverter.getGson(), "1.21.4")) {
+            Path itemDefs = pack.getWorkingPath().resolve("assets/minecraft/items".replace("/", File.separator));
+            if (itemDefs.toFile().exists()) {
+                remapModelJson(itemDefs);
+            }
+        }
     }
 
     /**
@@ -105,9 +113,15 @@ public class ModelConverter extends Converter {
                                 // Convert damages, and model data
 
                                 if (isDamageModel(modelJson)) {
-                                    jsonObject = createDamageModel(modelJson, model);
+                                    JsonObject converted = createDamageModel(modelJson, model);
+                                    if (converted != null) {
+                                        jsonObject = converted;
+                                    }
                                 } else if (isCustomModelData(modelJson)) {
-                                    jsonObject = createCustomModelData(modelJson, model);
+                                    JsonObject converted = createCustomModelData(modelJson, model);
+                                    if (converted != null) {
+                                        jsonObject = converted;
+                                    }
                                 }
                             }
                         }
@@ -247,14 +261,28 @@ public class ModelConverter extends Converter {
 
                         if (!JsonUtil.readJson(packConverter.getGson(), model).equals(jsonObject)) {
                             Logger.debug("Updating Model: " + model.getFileName());
-                            if (to < Util.getVersionProtocol(packConverter.getGson(), "1.21.4")
+                            // Only 1.21.4 item-definition files move into models/item.
+                            // Rewriting every changed model (block/web/corner_0.json and
+                            // the like) into models/item/<filename> deletes the file the
+                            // blockstate still references.
+                            String modelPath = model.toString().replace('\\', '/');
+                            boolean itemDefinition = modelPath.contains("/items/");
+                            if (itemDefinition
+                                    && to < Util.getVersionProtocol(packConverter.getGson(), "1.21.4")
                                     && from >= Util.getVersionProtocol(packConverter.getGson(), "1.21.4")) {
-                                Path itemsPath = pack.getWorkingPath().resolve("assets/minecraft/models/item");
+                                Path itemsPath = pack.getWorkingPath().resolve("assets/minecraft/models/item".replace("/", File.separator));
                                 if (!itemsPath.toFile().exists()) {
                                     itemsPath.toFile().mkdirs();
                                 }
-                                JsonUtil.writeJson(packConverter.getGson(), itemsPath.resolve(model.toFile().getName()), jsonObject);
-                                Files.delete(model);
+                                Path dest = itemsPath.resolve(model.toFile().getName());
+                                if (!dest.equals(model) && dest.toFile().exists()) {
+                                    Files.delete(model);
+                                } else {
+                                    JsonUtil.writeJson(packConverter.getGson(), dest, jsonObject);
+                                    if (!dest.equals(model)) {
+                                        Files.delete(model);
+                                    }
+                                }
                             } else {
                                 JsonUtil.writeJson(packConverter.getGson(), model, jsonObject);
                             }
@@ -522,81 +550,95 @@ public class ModelConverter extends Converter {
 
 
     private JsonObject createDamageModel(JsonObject modelNew, Path original) throws IOException {
-        if (pack == null) return null;
-        JsonArray entries = modelNew.get("entries").getAsJsonArray();
+        return createOverrideModel(modelNew, "damage");
+    }
 
-        String texture = modelNew.get("fallback").getAsJsonObject().get("model").getAsString();
+    private JsonObject createCustomModelData(JsonObject modelNew, Path original) throws IOException {
+        return createOverrideModel(modelNew, "custom_model_data");
+    }
 
+    /**
+     * 1.21.4 range_dispatch → legacy overrides. The fallback model id is the parent,
+     * not a texture path, and each entry's nested {@code model.model} is the override.
+     */
+    private JsonObject createOverrideModel(JsonObject modelNew, String predicateName) {
+        if (modelNew == null || !modelNew.has("entries") || !modelNew.get("entries").isJsonArray()) {
+            return null;
+        }
         JsonObject out = new JsonObject();
-        out.addProperty("parent", "item/handheld");
-        JsonObject textures = new JsonObject();
-        out.add("textures", textures);
-        textures.addProperty("layer0", texture);
-
-        JsonObject fallback = new JsonObject();
-        fallback.addProperty("type", "model");
-        fallback.addProperty("model", original.toFile().getAbsolutePath().replace(pack.getWorkingPath().resolve("assets/minecraft/models").toFile().getAbsolutePath() + "/", "").replace(".json", ""));
-
+        out.addProperty("parent", fallbackModelId(modelNew));
         JsonArray overrides = new JsonArray();
-        for (JsonElement entry : entries) {
-            JsonObject override = new JsonObject();
-            if (entry.isJsonObject()) {
-                long customModelData = entry.getAsJsonObject().get("threshold").getAsLong();
-                String overrideModel = override.getAsJsonObject().get("model").getAsJsonObject().get("model").getAsString();
-
-                override.addProperty("model", overrideModel);
-                JsonObject predicate = new JsonObject();
-                predicate.addProperty("damage", customModelData);
-                override.add("predicate", predicate);
-                entries.add(entry);
+        for (JsonElement entry : modelNew.get("entries").getAsJsonArray()) {
+            if (!entry.isJsonObject()) {
+                continue;
             }
+            JsonObject object = entry.getAsJsonObject();
+            if (!object.has("threshold") || !object.has("model")) {
+                continue;
+            }
+            String overrideModel = extractModelId(object.get("model"));
+            if (overrideModel == null) {
+                continue;
+            }
+            JsonObject override = new JsonObject();
+            override.addProperty("model", overrideModel);
+            JsonObject predicate = new JsonObject();
+            predicate.addProperty(predicateName, object.get("threshold").getAsDouble());
+            override.add("predicate", predicate);
+            overrides.add(override);
         }
         out.add("overrides", overrides);
-
         return out;
     }
 
-
-    private JsonObject createCustomModelData(JsonObject modelNew, Path original) throws IOException {
-        if (pack == null) return null;
-        JsonArray entries = modelNew.get("entries").getAsJsonArray();
-
-        String texture = modelNew.get("fallback").getAsJsonObject().get("model").getAsString();
-
-        JsonObject out = new JsonObject();
-        out.addProperty("parent", "item/generated");
-        JsonObject textures = new JsonObject();
-        out.add("textures", textures);
-        textures.addProperty("layer0", texture);
-
-        JsonObject fallback = new JsonObject();
-        fallback.addProperty("type", "model");
-        fallback.addProperty("model", original.toFile().getAbsolutePath().replace(pack.getWorkingPath().resolve("assets/minecraft/models").toFile().getAbsolutePath() + "/", "").replace(".json", ""));
-
-        JsonArray overrides = new JsonArray();
-        for (JsonElement entry : entries) {
-            JsonObject override = new JsonObject();
-            if (entry.isJsonObject()) {
-                long customModelData = entry.getAsJsonObject().get("threshold").getAsLong();
-                String overrideModel = entry.getAsJsonObject().get("model").getAsJsonObject().get("model").getAsString();
-
-                override.addProperty("model", overrideModel);
-                JsonObject predicate = new JsonObject();
-                predicate.addProperty("custom_model_data", customModelData);
-                override.add("predicate", predicate);
-                overrides.add(override);
+    private String fallbackModelId(JsonObject modelNew) {
+        if (modelNew.has("fallback")) {
+            String id = extractModelId(modelNew.get("fallback"));
+            if (id != null) {
+                return id;
             }
         }
-        out.add("overrides", overrides);
+        return "item/generated";
+    }
 
-        return out;
+    private String extractModelId(JsonElement element) {
+        if (element == null || element.isJsonNull()) {
+            return null;
+        }
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+            return stripNamespace(element.getAsString());
+        }
+        if (!element.isJsonObject()) {
+            return null;
+        }
+        JsonObject object = element.getAsJsonObject();
+        if (object.has("model")) {
+            return extractModelId(object.get("model"));
+        }
+        return null;
+    }
+
+    private static String stripNamespace(String id) {
+        if (id == null) {
+            return null;
+        }
+        int colon = id.indexOf(':');
+        return colon >= 0 ? id.substring(colon + 1) : id;
     }
 
     private boolean isDamageModel(JsonObject model) {
-        return model.has("property") && model.get("property").getAsString().equals("damage");
+        return propertyIs(model, "damage");
     }
 
     private boolean isCustomModelData(JsonObject model) {
-        return model.has("property") && model.get("property").getAsString().equals("custom_model_data");
+        return propertyIs(model, "custom_model_data");
+    }
+
+    private boolean propertyIs(JsonObject model, String name) {
+        if (model == null || !model.has("property") || !model.get("property").isJsonPrimitive()) {
+            return false;
+        }
+        String property = model.get("property").getAsString();
+        return name.equals(property) || ("minecraft:" + name).equals(property);
     }
 }

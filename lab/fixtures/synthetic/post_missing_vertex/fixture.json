@@ -1,0 +1,7 @@
+{
+  "from": "1.16.5",
+  "to": "1.21.4",
+  "concern": "a post chain whose program vertex shader is not in the pack is removed instead of pointed at post/vertical",
+  "expect_paths": ["conversion_review.json"],
+  "expect_text": ["conversion_review.json|post_effect_chain_removed"]
+}

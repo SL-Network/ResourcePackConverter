@@ -41,7 +41,9 @@ public class MissingBitmapFontConverter1_21_11 extends Converter {
 
 	@Override
 	public boolean shouldConvert(Gson gson, int from, int to) {
-		return to >= Util.getVersionProtocol(gson, "1.21.11");
+		// A bad bitmap provider unloads minecraft:default from 1.20 onward,
+		// and the client then removes the pack. 1.21.11 is not the first version.
+		return to >= Util.getVersionProtocol(gson, "1.20");
 	}
 
 	@Override
@@ -118,6 +120,11 @@ public class MissingBitmapFontConverter1_21_11 extends Converter {
 			Map<String, List<String>> pngs = pngsByNamespace.computeIfAbsent(
 				location.namespace, ns -> indexPngs(assets.resolve(ns).resolve("textures")));
 			String stated = texturePath(location.path);
+			// minecraft:font/ascii.png and the unicode pages ship with the client.
+			if ("minecraft".equals(location.namespace) && stated.startsWith("font/")) {
+				next.add(provider);
+				continue;
+			}
 			if (pngs.getOrDefault(basename(stated), Collections.<String>emptyList()).contains(stated)
 				|| statedExists(assets, location.namespace, stated)) {
 				next.add(provider);

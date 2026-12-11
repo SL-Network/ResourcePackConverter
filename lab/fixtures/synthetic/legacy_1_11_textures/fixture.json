@@ -1,0 +1,21 @@
+{
+  "from": "1.21.3",
+  "to": "1.11.2",
+  "concern": "Concrete has no 1.11 texture, nether_portal was renamed from portal, and a non-square model texture is padded",
+  "expect_paths": [
+    "assets/minecraft/models/block/arena.json",
+    "assets/minecraft/textures/object/ddbook.png",
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/block/arena.json|blocks/hardened_clay_stained_light_blue",
+    "assets/minecraft/models/block/arena.json|blocks/portal",
+    "assets/minecraft/models/object/book.json|10.6667",
+    "conversion_review.json|concrete_texture_stand_in_1_12",
+    "conversion_review.json|texture_padded_square_1_12"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/block/arena.json|concrete_light_blue",
+    "assets/minecraft/models/block/arena.json|nether_portal"
+  ]
+}

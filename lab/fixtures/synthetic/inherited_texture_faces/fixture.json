@@ -1,0 +1,18 @@
+{
+  "from": "1.19.4",
+  "to": "1.21.11",
+  "concern": "Named texture slots filled by child models are kept; Blockbench #empty and unused numeric slots are still dropped",
+  "expect_paths": [
+    "assets/minecraft/models/block/cube_noitem.json",
+    "assets/minecraft/models/block/custom/trapdoor/trapdoor_top.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/block/cube_noitem.json|#all",
+    "assets/minecraft/models/block/custom/trapdoor/trapdoor_top.json|#texture"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/block/cube_noitem.json|#empty",
+    "assets/minecraft/models/block/cube_noitem.json|#0"
+  ],
+  "notes": "cube_noitem #all and trapdoor #0 -> #texture are parent slots. #empty and an undefined #0 face are Blockbench leftovers."
+}

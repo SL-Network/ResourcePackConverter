@@ -1,0 +1,8 @@
+{
+  "from": "1.21.3",
+  "to": "1.19.3",
+  "concern": "1.19.3 rejects paletted_permutations and drops the whole atlas, so that source is removed",
+  "expect_paths": ["assets/minecraft/atlases/blocks.json"],
+  "expect_text": ["assets/minecraft/atlases/blocks.json|\"source\": \"custom\""],
+  "expect_absent": ["assets/minecraft/atlases/blocks.json|paletted_permutations"]
+}

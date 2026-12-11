@@ -1,0 +1,7 @@
+{
+  "from": "1.20.2",
+  "to": "1.21",
+  "concern": "packs already past 1.19.3 still get custom texture dirs merged into blocks.json",
+  "expect_paths": ["assets/minecraft/atlases/blocks.json"],
+  "expect_text": ["assets/minecraft/atlases/blocks.json|\"source\": \"custom\""]
+}

@@ -21,7 +21,8 @@ import score_client_log
 
 ROOT = Path(__file__).resolve().parent.parent
 MC_DIR = ROOT / ".cache" / "minecraft"
-RUNS_DIR = ROOT / ".cache" / "client-runs"
+# CLIENT_RUNS_DIR isolates a batch from another process that clears the default folder.
+RUNS_DIR = Path(os.environ.get("CLIENT_RUNS_DIR", str(ROOT / ".cache" / "client-runs")))
 CLIENT_TIMEOUT_S = 180
 SENTINEL_GRACE_S = 2
 KILL_WAIT_S = 15
@@ -107,7 +108,11 @@ def prepare_game_dir(version: str, pack: Path, name: str) -> Path:
         shutil.copyfile(pack, zip_path)
     else:
         _zip_dir(pack, zip_path)
-    listed = json.dumps(["vanilla", f"file/{name}.zip"], separators=(",", ":"))
+    # Before 1.13 options.txt lists the bare zip name; 1.13+ uses "file/" and "vanilla".
+    parts = version.split(".")
+    legacy_options = len(parts) > 1 and parts[0] == "1" and parts[1].isdigit() and int(parts[1]) < 13
+    entries = [f"{name}.zip"] if legacy_options else ["vanilla", f"file/{name}.zip"]
+    listed = json.dumps(entries, separators=(",", ":"))
     (game / "options.txt").write_text(
         f"resourcePacks:{listed}\nincompatibleResourcePacks:[]\n",
         encoding="utf-8",

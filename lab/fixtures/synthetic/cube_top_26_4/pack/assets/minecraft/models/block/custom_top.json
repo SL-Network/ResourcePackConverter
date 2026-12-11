@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_top",
+  "textures": {
+    "top": "block/stone"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "normal": [
+      {"model": "sandstone_outer_stairs1"},
+      {"model": "block/sandstone_stairs"}
+    ]
+  }
+}

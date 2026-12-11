@@ -35,6 +35,7 @@ From 1.21.9 / 25w31a onward, formats can be `major.minor` (e.g. `69.0`, `75.0`) 
 | 84.0 | 26.1 – 26.1.2 |
 | 88.0 | 26.2 |
 | 97.1 | 26.3 |
+| 104.0 | 26.4 |
 
 ## Gaps in the integer sequence
 
@@ -45,5 +46,6 @@ Missing integers (10, 11, 14, 16, 17, …) are mostly snapshot-only formats that
 - TSF v1.1.5 baseline uses `pack_format` **6** (1.16.2–1.16.5).
 - Milestone 1 ceiling **1.21.11** → format **75.0**.
 - Milestone 2 target **26.3** → format **97.1** (via **26.1** / **84.0**, **26.2** / **88.0**).
-- Protocol ids (wiki / Mojang): **26.1–26.1.2** → 775, **26.2** → 776, **26.3** → 777 — mirrored in `library/src/main/resources/protocol.json`.
+- Current ceiling **26.4** → format **104.0**.
+- Protocol ids (wiki / Mojang): **26.1–26.1.2** → 775, **26.2** → 776, **26.3** → 777, **26.4** → 778 — mirrored in `library/src/main/resources/protocol.json`.
 - Converter `protocol.json` should stay aligned with this table when adding targets.

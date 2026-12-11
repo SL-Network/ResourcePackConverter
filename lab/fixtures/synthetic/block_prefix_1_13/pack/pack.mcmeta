@@ -1,0 +1,8 @@
+{
+  "pack": {"pack_format": 3, "description": "L0 block prefix"},
+  "language": {
+    "LANG_COUNTRY": {
+      "en_OC": {"name": "English", "region": "Country/region name", "bidirectional": false}
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "parent": "item/shield/parent",
+  "textures": {"base": "entity/shield_base", "color": "entity/shield_base"}
+}

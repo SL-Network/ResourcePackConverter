@@ -1,0 +1,25 @@
+{
+  "from": "1.19.4",
+  "to": "1.21.11",
+  "concern": "Shield builtin/entity becomes the vanilla special model; child #base geometry is kept",
+  "expect_paths": [
+    "assets/minecraft/items/shield.json",
+    "assets/minecraft/models/item/shield.json",
+    "assets/minecraft/models/item/shield/parent.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/items/shield.json|minecraft:using_item",
+    "assets/minecraft/items/shield.json|minecraft:shield",
+    "assets/minecraft/items/shield.json|minecraft:item/shield_blocking",
+    "assets/minecraft/items/shield.json|minecraft:item/shield_display",
+    "assets/minecraft/items/shield.json|minecraft:item/shield/white",
+    "assets/minecraft/models/item/shield/parent.json|#base"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/item/shield.json|builtin/entity",
+    "assets/minecraft/models/item/shield_display.json|builtin/entity",
+    "assets/minecraft/items/shield.json|transformation",
+    "assets/minecraft/items/shield.json|builtin/entity"
+  ],
+  "notes": "1.21.4+ shield item defs are minecraft:special / minecraft:shield. The 26.1 coordinate flip is not written on 1.21.11. CMD 100 stays a special model; the geometry override stays a plain model."
+}

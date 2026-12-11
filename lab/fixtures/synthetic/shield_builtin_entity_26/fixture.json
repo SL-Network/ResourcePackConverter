@@ -1,0 +1,14 @@
+{
+  "from": "1.19.4",
+  "to": "26.3",
+  "concern": "26.1+ shield special model keeps the vanilla coordinate flip",
+  "expect_paths": ["assets/minecraft/items/shield.json"],
+  "expect_text": [
+    "assets/minecraft/items/shield.json|minecraft:shield",
+    "assets/minecraft/items/shield.json|transformation",
+    "assets/minecraft/items/shield.json|-1.0"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/item/shield.json|builtin/entity"
+  ]
+}

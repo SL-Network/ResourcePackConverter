@@ -1,0 +1,8 @@
+{
+  "from": "1.16.5",
+  "to": "1.21",
+  "concern": "item/donut is not vanilla and not in the pack, so the override is dropped; item/apple stays",
+  "expect_paths": ["assets/minecraft/models/item/carrot_on_a_stick.json"],
+  "expect_text": ["assets/minecraft/models/item/carrot_on_a_stick.json|item/apple"],
+  "expect_absent": ["assets/minecraft/models/item/carrot_on_a_stick.json|item/donut"]
+}

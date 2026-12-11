@@ -13,8 +13,15 @@ import com.google.gson.JsonObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
 
 public class DeleteFileConverter extends Converter {
     private final int from;
@@ -31,10 +38,14 @@ public class DeleteFileConverter extends Converter {
         return true;
     }
 
+    private final List<Path> jsonPaths = new ArrayList<Path>();
+    private final List<String> jsonBodies = new ArrayList<String>();
+
     @Override
     public void convert(Pack pack) throws IOException {
         Path models = pack.getWorkingPath().resolve("assets/minecraft/models".replace("/", File.separator));
         Path textures = pack.getWorkingPath().resolve("assets/minecraft/textures".replace("/", File.separator));
+        indexJson(pack.getWorkingPath().resolve("assets"));
         for (int i = from; i > to; i--) {
             deleteBlocks(models, textures, i);
             deleteItems(models, textures, i);
@@ -89,9 +100,9 @@ public class DeleteFileConverter extends Converter {
             JsonArray versionBlock = blocks.get(protocol).getAsJsonArray();
             for (JsonElement item : versionBlock) {
                 String pathName = item.getAsString();
-                Files.deleteIfExists(blockMPath.resolve(pathName + ".json"));
-                Files.deleteIfExists(blockTPath.resolve(pathName + ".png"));
-                Files.deleteIfExists(blockTPath.resolve(pathName + ".png.mcmeta"));
+                deleteIfUnreferenced(blockMPath.resolve(pathName + ".json"), pathName);
+                deleteIfUnreferenced(blockTPath.resolve(pathName + ".png"), pathName);
+                deleteIfUnreferenced(blockTPath.resolve(pathName + ".png.mcmeta"), pathName);
             }
         }
     }
@@ -112,9 +123,9 @@ public class DeleteFileConverter extends Converter {
             JsonArray versionItem = items.get(protocol).getAsJsonArray();
             for (JsonElement item : versionItem) {
                 String pathName = item.getAsString();
-                Files.deleteIfExists(itemMPath.resolve(pathName + ".json"));
-                Files.deleteIfExists(itemTPath.resolve(pathName + ".png"));
-                Files.deleteIfExists(itemTPath.resolve(pathName + ".png.mcmeta"));
+                deleteIfUnreferenced(itemMPath.resolve(pathName + ".json"), pathName);
+                deleteIfUnreferenced(itemTPath.resolve(pathName + ".png"), pathName);
+                deleteIfUnreferenced(itemTPath.resolve(pathName + ".png.mcmeta"), pathName);
             }
         }
     }
@@ -127,9 +138,56 @@ public class DeleteFileConverter extends Converter {
             JsonArray versionEntity = entities.get(protocol).getAsJsonArray();
             for (JsonElement item : versionEntity) {
                 String pathName = item.getAsString();
-                Files.deleteIfExists(entityTPath.resolve(pathName + ".png"));
-                Files.deleteIfExists(entityTPath.resolve(pathName + ".png.mcmeta"));
+                deleteIfUnreferenced(entityTPath.resolve(pathName + ".png"), pathName);
+                deleteIfUnreferenced(entityTPath.resolve(pathName + ".png.mcmeta"), pathName);
             }
         }
+    }
+
+    /**
+     * Version delete lists name vanilla files that did not exist yet. A pack may
+     * still use that path for its own model or texture (candles, blackstone, …).
+     * Leave the file when another json in the pack points at it.
+     */
+    private void deleteIfUnreferenced(Path candidate, String name) throws IOException {
+        if (candidate == null || !candidate.toFile().exists()) {
+            return;
+        }
+        if (referencedElsewhere(candidate, name)) {
+            return;
+        }
+        Files.deleteIfExists(candidate);
+    }
+
+    private boolean referencedElsewhere(Path candidate, String name) {
+        Pattern pattern = Pattern.compile("(?:minecraft:)?(?:item|items|block|blocks|entity)/"
+                + Pattern.quote(name) + "(?![A-Za-z0-9_])");
+        for (int i = 0; i < jsonBodies.size(); i++) {
+            if (candidate.equals(jsonPaths.get(i))) {
+                continue;
+            }
+            if (pattern.matcher(jsonBodies.get(i)).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void indexJson(Path assets) throws IOException {
+        jsonPaths.clear();
+        jsonBodies.clear();
+        if (assets == null || !assets.toFile().exists()) {
+            return;
+        }
+        Files.walkFileTree(assets, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                if (file.toString().endsWith(".json")) {
+                    jsonPaths.add(file);
+                    jsonBodies.add(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 }

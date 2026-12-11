@@ -1,0 +1,10 @@
+{
+  "from": "1.21.5",
+  "to": "26.2",
+  "concern": "item models that sample a renamed pillar texture alias the new path onto the items atlas",
+  "expect_paths": ["assets/minecraft/atlases/items.json", "assets/minecraft/models/item/book.json"],
+  "expect_text": [
+    "assets/minecraft/models/item/book.json|item/block/quartz_pillar_side",
+    "assets/minecraft/atlases/items.json|block/quartz_pillar_side"
+  ]
+}

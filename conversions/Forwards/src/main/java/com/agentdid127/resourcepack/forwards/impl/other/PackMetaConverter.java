@@ -4,6 +4,7 @@ import com.agentdid127.resourcepack.library.Converter;
 import com.agentdid127.resourcepack.library.PackConverter;
 import com.agentdid127.resourcepack.library.pack.Pack;
 import com.agentdid127.resourcepack.library.utilities.JsonUtil;
+import com.agentdid127.resourcepack.library.utilities.PackLanguageSanitizer;
 import com.agentdid127.resourcepack.library.utilities.Util;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -104,6 +105,7 @@ public class PackMetaConverter extends Converter {
 			json.add("pack", packObject);
 		}
 
+		PackLanguageSanitizer.sanitize(json);
 		JsonUtil.writeJson(gson, file, json);
 	}
 

@@ -103,7 +103,7 @@
       "rules": [
         "items atlas split (snapshot format 73.0 / 25w45a): item/ (+ trim item overlays) move from atlases/blocks.json to atlases/items.json (no mipmaps)",
         "all textures used in an item model must come from the same atlas (items or blocks); block models must use the blocks atlas",
-        "an unresolved face texture variable (Blockbench #empty) is removed so the item model is not baked against the blocks-atlas missing sprite",
+        "an unresolved face texture variable (Blockbench #empty, #undefined, or a numeric slot with no texture) is removed so the item model is not baked against the blocks-atlas missing sprite; named slots filled by a child model (#all, #base, #texture) are kept",
         "celestial textures under environment/celestial/ (CelestialSlicerUpdater1_21_11)",
         "LineWidth leaves DynamicTransforms and becomes a vertex input (in float LineWidth); 1.21.10 still has it in the block"
       ],
@@ -160,6 +160,22 @@
         "knowledge/vanilla/26.3/assets/minecraft/equipment/iron.json trim_overrides",
         "knowledge/renames/26.2-26.3.json removed atlases/armor_trims.json",
         "minecraft.wiki Pack format 97.1 / Equipment history 26.3 snap6; wiki path text may say textures/trim/ — jar uses textures/trims/"
+      ]
+    },
+    "104.0": {
+      "versions": ["26.4"],
+      "rules": [
+        "GUI sprites: friends/button → friends/tab; friends/button_highlighted → friends/tab_highlighted; friends/loading → widget/loading; pause_menu/social_interactions → pause_menu/feedback",
+        "GUI sprites removed: friends/button_disabled, friends/remove, pause_menu/player_reporting, toast/social_interactions",
+        "block/cube_top model parent removed — rewrite to cube_bottom_top and fill missing bottom/side from top",
+        "core/screenquad.vsh → core/screentriangle.vsh; core/blit_depth.fsh removed",
+        "particle item_snowball removed",
+        "language keys beginning with menu.custom_options / menu.custom_screen_info can no longer be overridden (review finding only)"
+      ],
+      "evidence": [
+        "knowledge/renames/26.3-26.4.json",
+        "minecraft.wiki / minecraft.net Java Edition 26.4 resource pack format 104.0",
+        "protocol.json 26.4 protocol_version 778 pack_format 104.0"
       ]
     }
   },

@@ -1,0 +1,18 @@
+{
+  "from": "26.3",
+  "to": "26.4",
+  "concern": "26.4 removed block/cube_top parent",
+  "expect_paths": [
+    "assets/minecraft/models/block/custom_top.json",
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/block/custom_top.json|cube_bottom_top",
+    "assets/minecraft/models/block/custom_top.json|\"bottom\"",
+    "assets/minecraft/models/block/custom_top.json|\"side\"",
+    "conversion_review.json|cube_top_parent_rewritten_26_4"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/block/custom_top.json|block/cube_top"
+  ]
+}

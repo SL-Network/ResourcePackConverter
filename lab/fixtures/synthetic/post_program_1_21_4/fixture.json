@@ -1,0 +1,10 @@
+{
+  "from": "1.16.5",
+  "to": "1.21.4",
+  "concern": "pack post programs move to shaders/post so 1.21.2-1.21.4 can resolve post/vertical",
+  "expect_paths": [
+    "assets/minecraft/shaders/post/vertical.json",
+    "assets/minecraft/post_effect/transparency.json"
+  ],
+  "expect_text": ["assets/minecraft/post_effect/transparency.json|minecraft:post/vertical"]
+}

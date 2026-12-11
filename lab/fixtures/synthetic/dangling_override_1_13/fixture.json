@@ -1,0 +1,17 @@
+{
+  "from": "1.16.5",
+  "to": "1.13",
+  "concern": "Item overrides that name a model missing from the pack and from 1.13 vanilla are dropped",
+  "expect_paths": [
+    "assets/minecraft/models/item/iron_hoe.json",
+    "assets/minecraft/models/item/custom/play.json",
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/item/iron_hoe.json|item/custom/play",
+    "conversion_review.json|missing_override_model"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/item/iron_hoe.json|iron_hoe5"
+  ]
+}

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -40,6 +41,11 @@ public class ModelConverter extends Converter {
     private Set<String> vanillaItemStems;
     /** Embedded table knows this stem still has models/item/<stem>.json. */
     private static final String EMBEDDED_KEEP = "\0keep";
+    /**
+     * Model ids (relative to {@code models/}, no {@code .json}) whose source parent is
+     * {@code builtin/entity}. Collected before files are rewritten.
+     */
+    private final Set<String> builtinEntityModelIds = new HashSet<>();
 
     public ModelConverter(PackConverter packConverter, String light, int from, int to) {
         super(packConverter);
@@ -63,9 +69,11 @@ public class ModelConverter extends Converter {
     @Override
     public void convert(Pack pack) throws IOException {
         this.pack = pack;
+        builtinEntityModelIds.clear();
         Path models = pack.getWorkingPath().resolve("assets/minecraft/models".replace("/", File.separator));
         if (models.toFile().exists()) {
             Logger.addTab();
+            collectBuiltinEntityModels(models, models);
             findFiles(models);
             Logger.subTab();
         }
@@ -232,11 +240,11 @@ public class ModelConverter extends Converter {
                     if (from <= Util.getVersionProtocol(packConverter.getGson(), "1.12.2") &&
                             to >= Util.getVersionProtocol(packConverter.getGson(), "1.13")) {
                         if (value.startsWith("blocks/")) {
-                            value = "block/" + nameConverter.getBlockMapping_1_13().remap(value.substring("blocks/".length())).toLowerCase().replaceAll("[()]", "");
+                            value = "block/" + sanitizeResourcePath(nameConverter.getBlockMapping_1_13().remap(value.substring("blocks/".length())));
                         } else if (value.startsWith("items/")) {
-                            value = "item/" + nameConverter.getItemMapping_1_13().remap(value.substring("items/".length())).toLowerCase().replaceAll("[()]", "");
+                            value = "item/" + sanitizeResourcePath(nameConverter.getItemMapping_1_13().remap(value.substring("items/".length())));
                         } else {
-                            value = value.toLowerCase().replaceAll("[()]", "");
+                            value = sanitizeResourcePath(value);
                         }
                     }
 
@@ -257,22 +265,22 @@ public class ModelConverter extends Converter {
                     if (from <= Util.getVersionProtocol(packConverter.getGson(), "1.16.5") &&
                             to >= Util.getVersionProtocol(packConverter.getGson(), "1.17")) {
                         if (value.startsWith("block/")) {
-                            value = "block/" + nameConverter.getBlockMapping_1_17().remap(value.substring("block/".length())).toLowerCase().replaceAll("[()]", "");
+                            value = "block/" + sanitizeResourcePath(nameConverter.getBlockMapping_1_17().remap(value.substring("block/".length())));
                         } else if (value.startsWith("item/")) {
-                            value = "item/" + nameConverter.getItemMapping_1_17().remap(value.substring("item/".length())).toLowerCase().replaceAll("[()]", "");
+                            value = "item/" + sanitizeResourcePath(nameConverter.getItemMapping_1_17().remap(value.substring("item/".length())));
                         }
 
-                        value = value.toLowerCase().replaceAll("[()]", "");
+                        value = sanitizeResourcePath(value);
                     }
 
                     // 1.19 Mappings
                     if (from <= Util.getVersionProtocol(packConverter.getGson(), "1.18.2") &&
                             to >= Util.getVersionProtocol(packConverter.getGson(), "1.19")) {
                         if (value.startsWith("block/")) {
-                            value = "block/" + nameConverter.getBlockMapping_1_19().remap(value.substring("block/".length())).toLowerCase().replaceAll("[()]", "");
+                            value = "block/" + sanitizeResourcePath(nameConverter.getBlockMapping_1_19().remap(value.substring("block/".length())));
                         }
 
-                        value = value.toLowerCase().replaceAll("[()]", "");
+                        value = sanitizeResourcePath(value);
                     }
 
                     // 1.19.3 Mappings — prefix bare paths only. Already-namespaced refs
@@ -326,10 +334,11 @@ public class ModelConverter extends Converter {
                 jsonObject.add("textures", textureObject);
             }
 
-            // 1.21.11 item models must use one atlas. An unresolved face variable
-            // (Blockbench "#empty") is filled from the blocks missing sprite and
-            // rejects the whole bake once other faces live on the items atlas.
-            if (to >= Util.getVersionProtocol(packConverter.getGson(), "1.21.11")
+            // 1.21.11 item models must use one atlas. Blockbench "#empty" / "undefined:"
+            // is filled from the blocks missing sprite and rejects the whole bake once
+            // other faces live on the items atlas. Named slots such as #all and #base
+            // are filled by child models and must stay.
+            if (to >= Util.getVersionProtocol(packConverter.getGson(), "1.21.2")
                     && dropUnresolvedTextureFaces(jsonObject)) {
                 Logger.debug("Dropped unresolved texture faces in " + model.getFileName());
             }
@@ -351,7 +360,7 @@ public class ModelConverter extends Converter {
                             JsonObject object = overrides.get(i).getAsJsonObject();
                             for (Map.Entry<String, JsonElement> json : object.entrySet()) {
                                 if (json.getKey().equals("model")) {
-                                    object.addProperty(json.getKey(), json.getValue().getAsString().replaceAll("[()]", ""));
+                                    object.addProperty(json.getKey(), sanitizeResourcePath(json.getValue().getAsString()));
                                 } else {
                                     object.add(json.getKey(), json.getValue());
                                 }
@@ -475,6 +484,16 @@ public class ModelConverter extends Converter {
                     ensureValidHostModel(jsonObject, hostStem);
                     repairGeneratedHostMissingLayer0(jsonObject, hostStem);
                 }
+            }
+
+            // 1.21.4+ has no builtin/entity model. Shield (and the other entity items)
+            // render through items/*.json special models; the base file is display only.
+            // Leave the parent in place until item defs are written so a display-only
+            // shield is not replaced with minecraft:block/shield.
+            if (to >= Util.getVersionProtocol(packConverter.getGson(), "1.21.4")
+                    && isBuiltinEntityParent(jsonObject)) {
+                jsonObject.remove("parent");
+                Logger.debug("Removed builtin/entity parent from " + model.getFileName());
             }
 
             // 26.x FaceBakery/NativeImage.computeTransparency rejects UVs that round past the
@@ -833,15 +852,13 @@ public class ModelConverter extends Converter {
                 continue;
             }
 
-            JsonObject modelEntry = new JsonObject();
-            modelEntry.addProperty("type", "minecraft:model");
             String requested = overrideObj.get("model").getAsString();
             String resolved = resolveOverrideModelId(requested);
             if (isPackMissingOverride(requested, resolved)) {
                 resolved = "minecraft:item/" + hostStem;
                 missingOverrides++;
             }
-            modelEntry.addProperty("model", resolved);
+            JsonObject modelEntry = itemModelForOverride(hostStem, resolved);
             entry.add("model", modelEntry);
             sortedEntries.add(entry);
         }
@@ -853,15 +870,10 @@ public class ModelConverter extends Converter {
             entries.add(entry);
         }
 
-        JsonObject fallback = new JsonObject();
-        fallback.addProperty("type", "minecraft:model");
-        // Host stem matches vanilla items/<id>.json → model minecraft:item/<id> (do not use custom layer0).
-        fallback.addProperty("model", "minecraft:item/" + hostStem);
-
         JsonObject model = new JsonObject();
         model.addProperty("type", "minecraft:range_dispatch");
         model.addProperty("property", "minecraft:" + propertyName);
-        model.add("fallback", fallback);
+        model.add("fallback", itemModelFallback(oldModel, hostStem));
         model.add("entries", entries);
 
         JsonObject out = new JsonObject();
@@ -967,8 +979,144 @@ public class ModelConverter extends Converter {
     }
 
     /**
-     * Remove faces whose {@code #} texture variable does not resolve, and drop elements
-     * that have no faces left. Literal texture paths are left alone.
+     * Fallback item model for a host. A shield whose parent is {@code builtin/entity}
+     * stays a using-item special model. Every other host keeps
+     * {@code minecraft:model} → {@code minecraft:item/<host>}.
+     */
+    private JsonObject itemModelFallback(JsonObject oldModel, String hostStem) {
+        if (isShieldEntityHost(oldModel, hostStem)) {
+            return shieldUsingItemModel();
+        }
+        JsonObject fallback = new JsonObject();
+        fallback.addProperty("type", "minecraft:model");
+        // Host stem matches vanilla items/<id>.json → model minecraft:item/<id> (do not use custom layer0).
+        fallback.addProperty("model", "minecraft:item/" + hostStem);
+        return fallback;
+    }
+
+    /**
+     * CMD/damage entry. Builtin-entity targets of a shield (the display variant) stay
+     * {@code minecraft:special}/{@code minecraft:shield}. Geometry overrides stay plain models.
+     */
+    private JsonObject itemModelForOverride(String hostStem, String resolved) {
+        if ("shield".equals(hostStem) && builtinEntityModelIds.contains(modelIdPath(resolved))) {
+            return shieldSpecial(normalizeItemModelId(resolved), shieldTransformNeeded());
+        }
+        JsonObject modelEntry = new JsonObject();
+        modelEntry.addProperty("type", "minecraft:model");
+        modelEntry.addProperty("model", resolved);
+        return modelEntry;
+    }
+
+    private boolean isShieldEntityHost(JsonObject oldModel, String hostStem) {
+        return "shield".equals(hostStem) && isBuiltinEntityParent(oldModel);
+    }
+
+    /** Vanilla {@code items/shield.json}: blocking is {@code using_item}, not a predicate. */
+    private JsonObject shieldUsingItemModel() {
+        JsonObject condition = new JsonObject();
+        condition.addProperty("type", "minecraft:condition");
+        condition.addProperty("property", "minecraft:using_item");
+        condition.add("on_false", shieldSpecial("minecraft:item/shield", false));
+        condition.add("on_true", shieldSpecial("minecraft:item/shield_blocking", false));
+        if (shieldTransformNeeded()) {
+            condition.add("transformation", shieldTransformation());
+        }
+        return condition;
+    }
+
+    private JsonObject shieldSpecial(String base, boolean withTransform) {
+        JsonObject kind = new JsonObject();
+        kind.addProperty("type", "minecraft:shield");
+        JsonObject node = new JsonObject();
+        node.addProperty("type", "minecraft:special");
+        node.addProperty("base", base);
+        node.add("model", kind);
+        if (withTransform) {
+            node.add("transformation", shieldTransformation());
+        }
+        return node;
+    }
+
+    /** 26.1+ flips the shield special model. Nested copies would flip it twice. */
+    private boolean shieldTransformNeeded() {
+        return to >= Util.getVersionProtocol(packConverter.getGson(), "26.1");
+    }
+
+    private static JsonObject shieldTransformation() {
+        JsonArray identity = new JsonArray();
+        identity.add(0.0);
+        identity.add(0.0);
+        identity.add(0.0);
+        identity.add(1.0);
+        JsonArray translation = new JsonArray();
+        translation.add(0.0);
+        translation.add(0.0);
+        translation.add(0.0);
+        JsonArray scale = new JsonArray();
+        scale.add(1.0);
+        scale.add(-1.0);
+        scale.add(-1.0);
+        JsonObject transformation = new JsonObject();
+        transformation.add("left_rotation", identity.deepCopy());
+        transformation.add("right_rotation", identity);
+        transformation.add("scale", scale);
+        transformation.add("translation", translation);
+        return transformation;
+    }
+
+    private static boolean isBuiltinEntityParent(JsonObject model) {
+        if (model == null || !model.has("parent") || !model.get("parent").isJsonPrimitive()) {
+            return false;
+        }
+        String parent = model.get("parent").getAsString().toLowerCase(Locale.ROOT).trim();
+        return "builtin/entity".equals(parent) || "minecraft:builtin/entity".equals(parent);
+    }
+
+    private static String modelIdPath(String modelId) {
+        if (modelId == null) {
+            return "";
+        }
+        String cleaned = modelId.trim().toLowerCase(Locale.ROOT);
+        if (cleaned.startsWith("minecraft:")) {
+            cleaned = cleaned.substring("minecraft:".length());
+        }
+        return cleaned;
+    }
+
+    private void collectBuiltinEntityModels(Path modelsRoot, Path dir) throws IOException {
+        File[] files = dir.toFile().listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File file : files) {
+            if (file.isDirectory()) {
+                collectBuiltinEntityModels(modelsRoot, file.toPath());
+                continue;
+            }
+            if (!file.getName().endsWith(".json")) {
+                continue;
+            }
+            JsonElement parsed = JsonUtil.readJson(packConverter.getGson(), file.toPath());
+            if (parsed == null || !parsed.isJsonObject() || !isBuiltinEntityParent(parsed.getAsJsonObject())) {
+                continue;
+            }
+            String rel = modelsRoot.relativize(file.toPath()).toString().replace('\\', '/');
+            if (rel.endsWith(".json")) {
+                rel = rel.substring(0, rel.length() - ".json".length());
+            }
+            builtinEntityModelIds.add(rel);
+        }
+    }
+
+    /**
+     * Remove faces whose {@code #} texture variable does not resolve to a real sprite,
+     * and drop elements that have no faces left. Literal texture paths are left alone.
+     *
+     * <p>A variable that this file does not define is kept when it is a named slot
+     * ({@code #all}, {@code #base}, {@code #texture}): child models supply it.
+     * Numeric slots and {@code #empty} / {@code #undefined} / {@code #missing} are
+     * Blockbench faces with no texture and are removed.
      *
      * @return true if the model changed
      */
@@ -980,6 +1128,20 @@ public class ModelConverter extends Converter {
                 ? model.getAsJsonObject("textures")
                 : new JsonObject();
         boolean changed = false;
+        List<String> badKeys = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> textureEntry : textures.entrySet()) {
+            if (!textureEntry.getValue().isJsonPrimitive()) {
+                continue;
+            }
+            String value = textureEntry.getValue().getAsString();
+            if (value.isEmpty() || value.startsWith("undefined")) {
+                badKeys.add(textureEntry.getKey());
+            }
+        }
+        for (String key : badKeys) {
+            textures.remove(key);
+            changed = true;
+        }
         JsonArray kept = new JsonArray();
         for (JsonElement elementValue : model.getAsJsonArray("elements")) {
             if (!elementValue.isJsonObject()) {
@@ -1028,12 +1190,46 @@ public class ModelConverter extends Converter {
                 return false;
             }
             String key = current.substring(1);
-            if (key.isEmpty() || textures == null || !textures.has(key) || !textures.get(key).isJsonPrimitive()) {
+            if (key.isEmpty()) {
                 return false;
+            }
+            if (textures == null || !textures.has(key) || !textures.get(key).isJsonPrimitive()) {
+                // Absent named slots are supplied by a child model. Numeric slots and
+                // placeholders are Blockbench faces that were never given a texture.
+                return !isUnassignedTextureSlot(key);
             }
             current = textures.get(key).getAsString();
         }
-        return current != null && !current.isEmpty();
+        // Blockbench writes #0 -> "undefined:" when a face was never given a texture.
+        // The variable resolves, and 1.21.2+ then bakes that string as a sprite name.
+        if (current == null || current.isEmpty() || current.startsWith("undefined")) {
+            return false;
+        }
+        return true;
+    }
+
+    /** {@code #0} / {@code #empty} with no definition. Named slots ({@code #all}) are not. */
+    private static boolean isUnassignedTextureSlot(String key) {
+        String name = key.toLowerCase(Locale.ROOT);
+        if ("empty".equals(name) || "undefined".equals(name) || "missing".equals(name) || "none".equals(name)) {
+            return true;
+        }
+        if (name.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if (!Character.isDigit(name.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String sanitizeResourcePath(String value) {
+        if (value == null || value.startsWith("#")) {
+            return value;
+        }
+        return value.toLowerCase(Locale.ROOT).replace(" ", "_").replaceAll("[()]", "");
     }
 
     /**
@@ -1044,7 +1240,7 @@ public class ModelConverter extends Converter {
         if (modelId == null || modelId.isEmpty()) {
             return modelId;
         }
-        String cleaned = modelId.replaceAll("[()]", "").trim();
+        String cleaned = sanitizeResourcePath(modelId.trim());
         if (cleaned.contains(":")) {
             return cleaned;
         }

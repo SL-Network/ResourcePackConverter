@@ -1,0 +1,7 @@
+{
+  "from": "1.21.5",
+  "to": "1.21",
+  "concern": "namespaced #moj_import shaders unload the pack on 1.21 and older, so the override is removed",
+  "expect_paths": ["conversion_review.json"],
+  "expect_text": ["conversion_review.json|shader_overrides_stripped"]
+}

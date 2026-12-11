@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -145,8 +146,22 @@ public class BlockStateConverter extends Converter {
 
 		if (from <= Util.getVersionProtocol(packConverter.getGson(), "1.12.2")
 				&& to >= Util.getVersionProtocol(packConverter.getGson(), "1.13")) {
-			val = nameConverter.getBlockMapping_1_13().remap(val);
-			prefix = prefix.replaceAll("blocks", "block");
+			val = nameConverter.getBlockMapping_1_13().remap(val)
+					.toLowerCase(Locale.ROOT).replace(" ", "_").replaceAll("[()]", "");
+			prefix = prefix.replaceAll("blocks", "block")
+					.toLowerCase(Locale.ROOT).replace(" ", "_").replaceAll("[()]", "");
+			// 1.12 blockstates used a bare id ("sandstone_outer_stairs1") that resolved
+			// under models/block/. 1.13+ resolves that same id at models/<id>.json.
+			String namespaced = prefix + val;
+			int colon = namespaced.indexOf(':');
+			String path = colon >= 0 ? namespaced.substring(colon + 1) : namespaced;
+			if (path.indexOf('/') < 0) {
+				if (colon >= 0) {
+					prefix = namespaced.substring(0, colon + 1) + "block/";
+				} else {
+					prefix = "block/" + prefix;
+				}
+			}
 			anyChanges = true;
 		}
 

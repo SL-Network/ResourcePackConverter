@@ -2,7 +2,11 @@ package com.agentdid127.resourcepack.backwards;
 
 import com.agentdid127.resourcepack.backwards.impl.*;
 import com.agentdid127.resourcepack.backwards.impl.textures.*;
+import com.agentdid127.resourcepack.forwards.impl.v1_19.other.AtlasConverter1_19_3;
+import com.agentdid127.resourcepack.forwards.impl.v1_20.other.LegacyUnicodeFontConverter1_20;
+import com.agentdid127.resourcepack.forwards.impl.v1_21_11.other.MissingBitmapFontConverter1_21_11;
 import com.agentdid127.resourcepack.library.Converter;
+import com.agentdid127.resourcepack.library.LegacyClientReferenceFixer;
 import com.agentdid127.resourcepack.library.PackConverter;
 import com.agentdid127.resourcepack.library.pack.Pack;
 import com.agentdid127.resourcepack.library.utilities.Logger;
@@ -52,6 +56,14 @@ public class BackwardsPackConverter extends PackConverter {
         this.registerConverter(new BlockStateConverter(this, from, to));
         this.registerConverter(new ModelConverter(this, from, to));
         this.registerConverter(new CompassConverter(this, to));
+        // Target >= 1.19.3 still needs custom texture dirs on the blocks atlas.
+        this.registerConverter(new AtlasConverter1_19_3(this, to));
+        this.registerConverter(new LegacyUnicodeFontConverter1_20(this));
+        this.registerConverter(new MissingBitmapFontConverter1_21_11(this));
+        this.registerConverter(new ConcreteTextureFallbackConverter1_12(this));
+        this.registerConverter(new NonSquareTextureConverter1_13(this));
+        this.registerConverter(new LegacyClientReferenceFixer(this, to));
+        this.registerConverter(new IncompatibleCoreShaderStripper1_17(this, to));
     }
 
     public void runPack(Pack pack) {

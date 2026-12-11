@@ -1,0 +1,12 @@
+{
+  "from": "1.21.5",
+  "to": "1.17",
+  "concern": "Core shaders that use #moj_import must be removed at 1.17 or the client unloads the pack",
+  "expect_paths": [
+    "conversion_review.json"
+  ],
+  "expect_text": [
+    "conversion_review.json|core_shaders_stripped_1_17",
+    "conversion_review.json|shaders/core/"
+  ]
+}

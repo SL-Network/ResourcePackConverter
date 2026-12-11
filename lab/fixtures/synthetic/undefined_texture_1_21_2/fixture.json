@@ -1,0 +1,7 @@
+{
+  "from": "1.16.5",
+  "to": "1.21.2",
+  "concern": "Blockbench undefined: texture variables are dropped from 1.21.2, where the client bakes them",
+  "expect_paths": ["assets/minecraft/models/item/cogs/body.json"],
+  "expect_absent": ["assets/minecraft/models/item/cogs/body.json|undefined:"]
+}

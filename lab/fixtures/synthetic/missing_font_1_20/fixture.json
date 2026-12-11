@@ -1,0 +1,19 @@
+{
+  "from": "1.19.2",
+  "to": "1.20",
+  "concern": "1.20 already unloads the pack when a bitmap provider's PNG is missing",
+  "expect_paths": [
+    "assets/minecraft/font/default.json",
+    "assets/minecraft/font/alt.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/font/default.json|minecraft:custom/kernel.png",
+    "assets/minecraft/font/default.json|minecraft:font/present.png",
+    "assets/minecraft/font/alt.json|minecraft:font/present.png"
+  ],
+  "expect_absent": [
+    "assets/minecraft/font/default.json|sprite/kernel.png",
+    "assets/minecraft/font/default.json|missing_glyph",
+    "assets/minecraft/font/alt.json|gone/dup"
+  ]
+}

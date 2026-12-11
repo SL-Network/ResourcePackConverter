@@ -1,0 +1,27 @@
+{
+  "from": "1.11.2",
+  "to": "1.21.11",
+  "concern": "Pre-1.13 spaces in texture paths/refs, uppercase item override model paths, and JsonObject entries in sounds.json",
+  "expect_paths": [
+    "assets/minecraft/textures/block/controlpanel/red_button.png",
+    "assets/minecraft/models/block/brown_wool.json",
+    "assets/minecraft/models/item/acacia_fence_gate.json",
+    "assets/minecraft/items/iron_pickaxe.json",
+    "assets/minecraft/atlases/items.json",
+    "assets/minecraft/sounds.json"
+  ],
+  "expect_text": [
+    "assets/minecraft/models/block/brown_wool.json|minecraft:block/controlpanel/red_button",
+    "assets/minecraft/models/item/acacia_fence_gate.json|minecraft:item/block/controlpanel/red_button",
+    "assets/minecraft/items/iron_pickaxe.json|minecraft:item/logo/n",
+    "assets/minecraft/atlases/items.json|minecraft:item/block/controlpanel/red_button",
+    "assets/minecraft/sounds.json|ambience/birds0"
+  ],
+  "expect_absent": [
+    "assets/minecraft/models/block/brown_wool.json|red button",
+    "assets/minecraft/models/item/acacia_fence_gate.json|red button",
+    "assets/minecraft/atlases/items.json|red button",
+    "assets/minecraft/items/iron_pickaxe.json|Logo"
+  ],
+  "notes": "Verifies NameConverter.findFiles recurses into renamed blocks/item folders and replaces spaces with underscores, ModelConverter sanitizes texture/override paths, and SoundsConverter1_13 preserves JsonObject entries."
+}

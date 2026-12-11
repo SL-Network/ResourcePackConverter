@@ -254,6 +254,7 @@
 		"mushroom_stem": "mushroom_block_skin_stem",
 		"brown_mushroom": "mushroom_brown",
 		"red_mushroom": "mushroom_red",
+		"nether_portal": "portal",
 		"nether_bricks": "nether_brick",
 		"nether_brick_stairs_inner": "nether_brick_inner_stairs",
 		"nether_brick_stairs_outer": "nether_brick_outer_stairs",

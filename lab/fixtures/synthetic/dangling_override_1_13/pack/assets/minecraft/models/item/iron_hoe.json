@@ -1,0 +1,10 @@
+{
+  "parent": "item/handheld",
+  "textures": {
+    "layer0": "item/iron_hoe"
+  },
+  "overrides": [
+    {"predicate": {"damage": 0}, "model": "item/custom/play"},
+    {"predicate": {"damage": 0.02}, "model": "item/iron_hoe5"}
+  ]
+}

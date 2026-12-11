@@ -1,0 +1,8 @@
+{
+  "from": "1.12.2",
+  "to": "1.21.2",
+  "concern": "pack.mcmeta language wrappers flatten to a real language code",
+  "expect_paths": ["pack.mcmeta"],
+  "expect_text": ["pack.mcmeta|en_oc"],
+  "expect_absent": ["pack.mcmeta|LANG_COUNTRY"]
+}

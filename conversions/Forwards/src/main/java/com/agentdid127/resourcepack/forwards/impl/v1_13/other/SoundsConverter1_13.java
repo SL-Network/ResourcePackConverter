@@ -12,6 +12,7 @@ import com.google.gson.*;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 
 public class SoundsConverter1_13 extends Converter {
@@ -58,25 +59,23 @@ public class SoundsConverter1_13 extends Converter {
 
                         Path baseSoundsPath = pack.getWorkingPath().resolve("assets/minecraft/sounds".replace("/", File.separator));
                         Path path = baseSoundsPath.resolve(sound + ".ogg");
-                        if (!FileUtil.fileExistsCorrectCasing(path)) {
+                        if (path.toFile().exists() && !FileUtil.fileExistsCorrectCasing(path)) {
                             String rewrite = path.toFile().getCanonicalPath().substring(
-                                    baseSoundsPath.toString().length() + 1,
+                                    baseSoundsPath.toFile().getCanonicalPath().length() + 1,
                                     path.toFile().getCanonicalPath().length() - 4);
                             Logger.debug("Rewriting Sound: '" + sound + "' -> '" + rewrite + "'");
                             sound = rewrite;
-                        } else {
-                            sound = jsonElement.getAsString();
                         }
 
-                        // windows fix
-                        sound = sound.replaceAll("\\\\", "/");
+                        // windows fix and 1.13+ lowercase resource location requirement
+                        sound = sound.replaceAll("\\\\", "/").toLowerCase(Locale.ROOT);
 
                         JsonElement newSound = null;
                         if (jsonElement instanceof JsonObject) {
                             ((JsonObject) jsonElement).addProperty("name", sound);
                             newSound = jsonElement;
                         } else if (jsonElement instanceof JsonPrimitive) {
-                            newSound = new JsonPrimitive(jsonElement.getAsString());
+                            newSound = new JsonPrimitive(sound);
                         }
 
                         newSoundsArray.add(newSound);

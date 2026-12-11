@@ -1,0 +1,22 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "minecraft:sprite/kernel.png",
+      "ascent": 8,
+      "chars": ["A"]
+    },
+    {
+      "type": "bitmap",
+      "file": "minecraft:sprite/missing_glyph.png",
+      "ascent": 8,
+      "chars": ["B"]
+    },
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/present.png",
+      "ascent": 8,
+      "chars": ["C"]
+    }
+  ]
+}
